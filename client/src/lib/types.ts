@@ -1,0 +1,17 @@
+export interface LanguageModel {
+	name: string;
+	model: string;
+	modified_at: string;
+	size: number;
+	details: {
+		format: string;
+		family: string;
+		parameter_size: string;
+		quantization_level: string;
+	};
+}
+
+export interface Message {
+	role: 'user' | 'assistant';
+	content: string;
+}
