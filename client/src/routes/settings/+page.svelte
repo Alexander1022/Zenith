@@ -17,7 +17,11 @@
                 modelState.current = persisted ?? models[0];
             }
         } catch (e: any) {
-            error = e.message;
+            if(e.message === "Failed to fetch") {
+                error = "Unable to connect to Ollama API. Please ensure Ollama is running and accessible.";
+            } else {
+                error = e.message || "An unknown error occurred while fetching models.";
+            }
         } finally {
             isLoading = false;
         }
@@ -29,7 +33,7 @@
 {#if isLoading}
     <p>Loading models...</p>
 {:else if error}
-    <p>Error: {error}</p>
+    <p>{error}</p>
 {:else}
     <label>
         Select a Model:

@@ -1,4 +1,4 @@
-import type { LanguageModel } from '$lib/types';
+import type { LanguageModel, Message } from '$lib/types';
 
 // https://docs.ollama.com/api/
 
@@ -19,23 +19,89 @@ export const ollamaApi = {
 	async generate(model: string, prompt: string) {
 		const response = await fetch(`${OLLAMA_BASE_URL}/generate`, {
 			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json'
+			},
 			body: JSON.stringify({ model, prompt, stream: false })
 		});
 		return response.json();
 	},
 
-	async chat(model: string, messages: { role: string; content: string }[]) {
+	async chat(
+		model: string, 
+		messages: Message[],
+		onToken: (token: string) => void 
+	): Promise<Message> {
 		const response = await fetch(`${OLLAMA_BASE_URL}/chat`, {
 			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json'
+			},
 			body: JSON.stringify({
 				model,
 				messages,
-				stream: false
+				stream: true
 			})
 		});
 
 		if (!response.ok) throw new Error('Chat request failed');
-		const data = await response.json();
-		return data.message;
+		if (!response.body) throw new Error('ReadableStream is not supported in this environment');
+		
+		const reader = response.body.getReader();
+		const decoder = new TextDecoder();
+
+		let buffer = '';
+		let fullContent = '';
+
+		function processLine(line: string) {
+			const trimmed = line.trim();
+			if (!trimmed) return false;
+
+			const chunk = JSON.parse(trimmed);
+
+			if (chunk.error) {
+				throw new Error(chunk.error);
+			}
+
+			const token = chunk.message?.content ?? '';
+
+			if (token) {
+				fullContent += token;
+				onToken(token);
+			}
+
+			return Boolean(chunk.done);
+		}
+
+		while (true) {
+			const { value, done } = await reader.read();
+
+			if (done) break;
+
+			buffer += decoder.decode(value, { stream: true });
+
+			const lines = buffer.split('\n');
+			buffer = lines.pop() ?? '';
+
+			for (const line of lines) {
+				const isDone = processLine(line);
+
+				if (isDone) {
+					return {
+						role: 'assistant',
+						content: fullContent
+					};
+				}
+			}
+		}
+
+		if (buffer.trim()) {
+			processLine(buffer);
+		}
+
+		return {
+			role: 'assistant',
+			content: fullContent
+		};
 	}
 };
