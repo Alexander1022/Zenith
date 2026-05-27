@@ -82,7 +82,11 @@ class ChatHistory {
 		if (session.title === 'New Chat' && messages.length > 0) {
 			const firstUserMessage = messages.find((m) => m.role === 'user');
 			if (firstUserMessage) {
-				session.title = firstUserMessage.content.slice(0, 30).trim() + '...';
+				if (firstUserMessage.content.length > 30) {
+					session.title = firstUserMessage.content.slice(0, 20).trim() + '...';
+				} else {
+					session.title = firstUserMessage.content.trim();
+				}
 			}
 		}
 

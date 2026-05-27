@@ -132,8 +132,8 @@
             modelName={modelState.current?.name}
             {isTyping}
         >
-            <div class="flex overflow-y-auto p-1 pt-10">
-                <div class="max-w-6xl mx-auto space-y-4">
+            <div class="flex-1 overflow-y-auto p-4 pt-16 w-full">
+                <div class="max-w-6xl mx-auto space-y-4 w-full">
                     {#each messages as message}
                         <MessageBubble
                             {message}
