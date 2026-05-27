@@ -28,9 +28,10 @@ export const ollamaApi = {
 	},
 
 	async chat(
-		model: string, 
+		model: string,
 		messages: Message[],
-		onToken: (token: string) => void 
+		onToken: (token: string) => void,
+		signal?: AbortSignal
 	): Promise<Message> {
 		const response = await fetch(`${OLLAMA_BASE_URL}/chat`, {
 			method: 'POST',
@@ -41,14 +42,15 @@ export const ollamaApi = {
 				model,
 				messages,
 				stream: true
-			})
+			}),
+			signal
 		});
 
-		if (!response.ok) throw new Error('Chat request failed');
+		if (!response.ok) throw new Error(`Chat request failed with status ${response.status}`);
 		if (!response.body) throw new Error('ReadableStream is not supported in this environment');
-		
+
 		const reader = response.body.getReader();
-		const decoder = new TextDecoder();
+		const decoder = new TextDecoder('utf-8');
 
 		let buffer = '';
 		let fullContent = '';
@@ -57,46 +59,56 @@ export const ollamaApi = {
 			const trimmed = line.trim();
 			if (!trimmed) return false;
 
-			const chunk = JSON.parse(trimmed);
+			try {
+				const chunk = JSON.parse(trimmed);
 
-			if (chunk.error) {
-				throw new Error(chunk.error);
+				if (chunk.error) {
+					throw new Error(chunk.error);
+				}
+
+				const token = chunk.message?.content ?? '';
+
+				if (token) {
+					fullContent += token;
+					onToken(token);
+				}
+
+				return Boolean(chunk.done);
+			} catch (err) {
+				if (err instanceof Error && err.message === 'Chat request failed') throw err;
+				console.warn('Skipped malformed JSON chunk:', trimmed);
+				return false;
 			}
-
-			const token = chunk.message?.content ?? '';
-
-			if (token) {
-				fullContent += token;
-				onToken(token);
-			}
-
-			return Boolean(chunk.done);
 		}
 
-		while (true) {
-			const { value, done } = await reader.read();
+		try {
+			while (true) {
+				const { value, done } = await reader.read();
 
-			if (done) break;
+				if (done) break;
 
-			buffer += decoder.decode(value, { stream: true });
+				buffer += decoder.decode(value, { stream: true });
 
-			const lines = buffer.split('\n');
-			buffer = lines.pop() ?? '';
+				const lines = buffer.split('\n');
+				buffer = lines.pop() ?? '';
 
-			for (const line of lines) {
-				const isDone = processLine(line);
+				for (const line of lines) {
+					const isDone = processLine(line);
 
-				if (isDone) {
-					return {
-						role: 'assistant',
-						content: fullContent
-					};
+					if (isDone) {
+						return {
+							role: 'assistant',
+							content: fullContent
+						};
+					}
 				}
 			}
-		}
 
-		if (buffer.trim()) {
-			processLine(buffer);
+			if (buffer.trim()) {
+				processLine(buffer);
+			}
+		} finally {
+			reader.releaseLock();
 		}
 
 		return {

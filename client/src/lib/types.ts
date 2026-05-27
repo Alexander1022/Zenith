@@ -17,3 +17,12 @@ export interface Message {
 	role: 'user' | 'assistant';
 	content: string;
 }
+
+export interface ChatSession {
+	id: string;
+	title: string;
+	createdAt: string;
+	updatedAt: string;
+	model: string;
+	messages: Message[];
+}

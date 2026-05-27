@@ -7,6 +7,6 @@
 
 <Header />
 
-<main>
+<main class="absolute inset-0">
 	{@render children()}
 </main>
