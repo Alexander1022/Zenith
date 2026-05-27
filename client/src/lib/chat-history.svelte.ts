@@ -35,7 +35,7 @@ class ChatHistory {
 		if (!db) return;
 
 		const allSessions = await db.getAllFromIndex(STORE_NAME, 'updatedAt');
-		this.sessions = allSessions.sort((a, b) => b.updatedAt - a.updatedAt);
+		this.sessions = allSessions.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
 		if (this.sessions.length > 0) {
 			this.activeSessionId = this.sessions[0].id;
