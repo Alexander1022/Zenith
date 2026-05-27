@@ -1,6 +1,8 @@
 export interface LanguageModel {
 	name: string;
 	model: string;
+	remote_model?: string;
+	remote_host?: string;
 	modified_at: string;
 	size: number;
 	details: {

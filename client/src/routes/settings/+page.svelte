@@ -1,59 +1,127 @@
 <script lang="ts">
-    import { onMount } from 'svelte';
-    import type { LanguageModel } from '$lib/types';
-    import { modelState } from '$lib/model-state.svelte';
-    import { ollamaApi } from '$lib/api/ollama';
+  import { onMount } from 'svelte';
+  import { Cloud } from '@lucide/svelte/icons';
+  import type { LanguageModel } from '$lib/types';
+  import { modelState } from '$lib/model-state.svelte';
+  import { ollamaApi } from '$lib/api/ollama';
 
-    let models = $state<LanguageModel[]>([]);
-    let isLoading = $state(true);
-    let error = $state<string | null>(null);
+  import * as Card from '$lib/components/ui/card';
+  import * as Select from '$lib/components/ui/select';
+  import * as Alert from '$lib/components/ui/alert';
 
-    onMount(async () => {
-        try {
-            models = await ollamaApi.getModels();
+  let models = $state<LanguageModel[]>([]);
+  let isLoading = $state(true);
+  let error = $state<string | null>(null);
+  let selectedModelId = $state<string>("");
 
-            if (models.length > 0) {
-                const persisted = models.find(m => m.model === modelState.current?.model);
-                modelState.current = persisted ?? models[0];
-            }
-        } catch (e: any) {
-            if(e.message === "Failed to fetch") {
-                error = "Unable to connect to Ollama API. Please ensure Ollama is running and accessible.";
-            } else {
-                error = e.message || "An unknown error occurred while fetching models.";
-            }
-        } finally {
-            isLoading = false;
+  onMount(async () => {
+    try {
+      models = await ollamaApi.getModels();
+      if (models.length > 0) {
+        const persisted = models.find(m => m.model === modelState.current?.model);
+        modelState.current = persisted ?? models[0];
+        
+        if (modelState.current) {
+          selectedModelId = modelState.current.model;
         }
-    });
+      }
+    } catch (e: any) {
+      if (e.message === "Failed to fetch") {
+        error = "Unable to connect to Ollama API. Please ensure Ollama is running and accessible.";
+      } else {
+        error = e.message || "An unknown error occurred while fetching models.";
+      }
+    } finally {
+      isLoading = false;
+    }
+  });
+
+  $effect(() => {
+    if (selectedModelId && models.length > 0) {
+      const found = models.find(m => m.model === selectedModelId);
+      if (found) {
+        modelState.current = found;
+      }
+    }
+  });
+
+  let triggerLabel = $derived(
+    models.find(m => m.model === selectedModelId)?.name || "Select a model..."
+  );
 </script>
 
-<h1>Settings</h1>
+<div class="container mx-auto max-w-2xl py-10 px-4">
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>Settings</Card.Title>
+      <Card.Description>Configure Zenith and select your active language model.</Card.Description>
+    </Card.Header>
+    <Card.Content class="space-y-6">
+      
+      {#if isLoading}
+        <div class="flex items-center justify-center py-6 text-muted-foreground">
+          <p>Loading models...</p>
+        </div>
+      {:else if error}
+        <Alert.Root variant="destructive">
+          <Alert.Title>Connection Error</Alert.Title>
+          <Alert.Description>{error}</Alert.Description>
+        </Alert.Root>
+      {:else}
+        <div class="space-y-3">
+          <label for="model-select" class="text-sm font-medium leading-none">
+            Select a Model
+          </label>
 
-{#if isLoading}
-    <p>Loading models...</p>
-{:else if error}
-    <p>{error}</p>
-{:else}
-    <label>
-        Select a Model:
-        <select bind:value={modelState.current}>
-            {#each models as model}
-                <option value={model}>
-                    {model.name}
-                </option>
-            {/each}
-        </select>
-    </label>
-{/if}
+          <Select.Root type="single" bind:value={selectedModelId}>
+            <Select.Trigger id="model-select" class="w-full">
+              {triggerLabel}
+            </Select.Trigger>
+          
+            <Select.Content>
+              {#each models as model}
+                <Select.Item value={model.model} label={model.name}>
+                  <div class="flex items-center justify-between w-full">
+                    <span>{model.name}</span>
+                  </div>
+                </Select.Item>
+              {/each}
+            </Select.Content>
+          </Select.Root>
+        </div>
+      {/if}
 
-{#if modelState.current}
-    <section>
-        <h2>Selected Model Details</h2>
-        <ul>
-            <li><strong>Name:</strong> {modelState.current.name}</li>
-            <li><strong>Parameter size:</strong> {modelState.current.details.parameter_size}</li>
-            <li><strong>Quantization Level:</strong> {modelState.current.details.quantization_level}</li>
-        </ul>
-    </section>
-{/if}
+      {#if modelState.current && !isLoading && !error}
+        <div class="rounded-lg border bg-card text-card-foreground shadow-sm p-4 mt-6">
+          <h3 class="font-semibold tracking-tight mb-4 flex items-center gap-2">
+            Model Details
+            {#if modelState.current.remote_model}
+              <Cloud class="h-4 w-4 text-blue-500" />
+            {/if}
+          </h3>
+          <dl class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2">
+            <div class="sm:col-span-1">
+              <dt class="text-sm font-medium text-muted-foreground">Name</dt>
+              <dd class="mt-1 text-sm text-foreground">{modelState.current.name}</dd>
+            </div>
+            <div class="sm:col-span-1">
+              <dt class="text-sm font-medium text-muted-foreground">Environment</dt>
+              <dd class="mt-1 text-sm text-foreground">
+                {modelState.current.remote_model ? 'Cloud (Remote)' : 'Local'}
+              </dd>
+            </div>
+            <div class="sm:col-span-1">
+              <dt class="text-sm font-medium text-muted-foreground">Parameter Size</dt>
+              <dd class="mt-1 text-sm text-foreground">{modelState.current.details.parameter_size || 'N/A'}</dd>
+            </div>
+            <div class="sm:col-span-1">
+              <dt class="text-sm font-medium text-muted-foreground">Quantization</dt>
+              <dd class="mt-1 text-sm text-foreground">{modelState.current.details.quantization_level || 'N/A'}</dd>
+            </div>
+          </dl>
+        </div>
+      {/if}
+
+    </Card.Content>
+  </Card.Root>
+</div>

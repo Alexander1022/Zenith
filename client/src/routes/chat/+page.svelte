@@ -4,7 +4,6 @@
 	import type { Message } from '$lib/types';
 
 	import ChatLayout from '../../components/ChatLayout.svelte';
-	import TypingIndicator from '../../components/TypingIndicator.svelte';
     import MessageBubble from '../../components/MessageBubble.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Textarea } from '$lib/components/ui/textarea';
