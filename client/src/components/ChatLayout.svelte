@@ -11,7 +11,7 @@
 </script>
 
 <section class="flex h-full w-full flex-col bg-background relative overflow-hidden">
-    <ChatHeader {modelName} {isTyping} />
+    <ChatHeader {modelName} />
 
     <div class="flex min-h-0 flex-1 flex-col w-full">
         {@render children()}

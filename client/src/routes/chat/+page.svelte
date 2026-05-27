@@ -33,7 +33,6 @@
         if (!userInput.trim() || !modelState.current || isTyping) return;
 
         if (!chatHistory.activeSessionId) {
-            // FIX 2: Await the creation since IndexedDB is async
             await chatHistory.createNewSession(modelState.current.model);
         }
 
