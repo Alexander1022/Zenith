@@ -20,7 +20,7 @@
 <header class="border-b bg-background">
 	<nav class="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
 		<a href="/" class="text-lg font-semibold tracking-tight">
-			Ollama Chat
+			Zenith
 		</a>
 
 		<div class="flex items-center gap-2">
