@@ -102,8 +102,7 @@
     }
 </script>
 
-<div class="flex h-dvh w-full overflow-hidden bg-background text-foreground">
-    
+<div class="flex h-full w-full overflow-hidden text-foreground">    
     <div 
         class="transition-all duration-300 ease-in-out overflow-hidden shrink-0"
         style="width: {sidebarOpen ? '16rem' : '0px'};"
@@ -113,8 +112,7 @@
         </div>
     </div>
 
-    <main class="flex min-w-0 flex-1 flex-col relative transition-all duration-300 bg-background overflow-hidden">
-        
+    <main class="flex min-w-0 flex-1 flex-col relative transition-all duration-300 bg-background overflow-hidden">        
         <div class="absolute top-4 left-4 z-10">
             <Button 
                 variant="outline" 
@@ -134,8 +132,8 @@
             modelName={modelState.current?.name}
             {isTyping}
         >
-            <div class="flex-1 overflow-y-auto p-4 pt-16">
-                <div class="max-w-4xl mx-auto space-y-4">
+            <div class="flex overflow-y-auto p-1 pt-10">
+                <div class="max-w-6xl mx-auto space-y-4">
                     {#each messages as message}
                         <MessageBubble
                             {message}

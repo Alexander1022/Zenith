@@ -24,7 +24,7 @@
 
 <div class="flex {isUser ? 'justify-end' : 'justify-start'}">
     <div
-        class="max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed
+        class="max-w-[90%] min-w-48 rounded-2xl px-4 py-3 text-sm leading-relaxed
         {isUser
             ? 'bg-primary text-primary-foreground'
             : 'bg-muted text-foreground'}"

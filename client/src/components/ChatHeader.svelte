@@ -9,7 +9,7 @@
 	let { modelName, isTyping = false }: Props = $props();
 </script>
 
-<header class="flex h-16 items-center justify-between border-b bg-background px-4">
+<header class="flex h-16 items-center justify-between border-b bg-background px-4 ml-10">
 	<div>
 		<h1 class="text-lg font-semibold tracking-tight">
 			Chat

@@ -13,7 +13,7 @@
 <section class="flex h-full w-full flex-col bg-background relative overflow-hidden">
     <ChatHeader {modelName} {isTyping} />
 
-    <div class="flex min-h-0 flex-1 flex-col">
+    <div class="flex min-h-0 w-full min-w-48 flex-1 flex-col">
         {@render children()}
     </div>
 </section>
