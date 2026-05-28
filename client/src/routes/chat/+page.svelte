@@ -30,35 +30,61 @@
     });
 
     async function sendMessage() {
-        if (!userInput.trim() || !modelState.current || isTyping) return;
-
-        if (!chatHistory.activeSessionId) {
-            await chatHistory.createNewSession(modelState.current.model);
-        }
+        if (!userInput.trim() || !modelState.currentModel || isTyping) return;
 
         const userContent = userInput.trim();
         userInput = '';
+        isTyping = true;
+
+        try {
+            const isNewSession = await ensureActiveSession();
+            const requestMessages = appendUserMessages(userContent, isNewSession);
+            const assistantIndex = createAssistantPlaceholder();
+
+            await streamResponse(requestMessages, assistantIndex);
+        } finally {
+            isTyping = false;
+        }
+    }
+
+    async function ensureActiveSession(): Promise<boolean> {
+        if (!chatHistory.activeSessionId) {
+            await chatHistory.createNewSession(modelState.currentModel?.model || '');
+            return true; 
+        }
+        return false;
+    }
+
+    function appendUserMessages(userContent: string, isNewSession: boolean): Message[] {
+        if (isNewSession && modelState.systemPrompt?.trim()) {
+            messages.push({
+                role: 'system',
+                content: modelState.systemPrompt.trim()
+            });
+        }
 
         messages.push({
             role: 'user',
             content: userContent
         });
 
-        const requestMessages = [...messages];
+        return [...messages];
+    }
 
+    function createAssistantPlaceholder(): number {
         messages.push({
             role: 'assistant',
             content: ''
         });
+        return messages.length - 1;
+    }
 
-        const assistantIndex = messages.length - 1;
-        isTyping = true;
-
+    async function streamResponse(requestMessages: Message[], assistantIndex: number) {
         abortController = new AbortController();
 
         try {
             await ollamaApi.chat(
-                modelState.current.model,
+                modelState.currentModel?.model || '',
                 requestMessages,
                 (token) => {
                     messages[assistantIndex] = {
@@ -70,18 +96,23 @@
                 abortController.signal
             );
         } catch (err: any) {
-            if (err.name === 'AbortError') {
-                console.log('Generation stopped by user.');
-            } else {
-                console.error(err);
-                messages[assistantIndex] = {
-                    role: 'assistant',
-                    content: messages[assistantIndex].content || 'Sorry, I encountered an error.'
-                };
-            }
+            handleStreamError(err, assistantIndex);
         } finally {
-            isTyping = false;
             abortController = null;
+        }
+    }
+
+    function handleStreamError(err: any, assistantIndex: number) {
+        if (err.name === 'AbortError') {
+            console.log('Generation stopped by user.');
+        } else {
+            console.error('Chat error:', err);
+            messages[assistantIndex] = {
+                role: 'assistant',
+                content: messages[assistantIndex].content || 'Sorry, I encountered an error.'
+            };
+            
+            chatHistory.updateActiveSession(messages);
         }
     }
 
@@ -128,15 +159,15 @@
         </div>
 
         <ChatLayout
-            modelName={modelState.current?.name}
+            modelName={modelState.currentModel?.name}
             {isTyping}
         >
             <div class="flex-1 overflow-y-auto p-4 pt-16 w-full">
                 <div class="max-w-6xl mx-auto space-y-4 w-full">
-                    {#each messages as message}
+                    {#each messages.filter(m => m.role !== 'system') as message}
                         <MessageBubble
                             {message}
-                            modelName={modelState.current?.name}
+                            modelName={modelState.currentModel?.name}
                             {isTyping}
                         />
                     {/each}
@@ -154,7 +185,7 @@
                     <Textarea
                         bind:value={userInput}
                         placeholder="Type your message..."
-                        disabled={!modelState.current}
+                        disabled={!modelState.currentModel}
                         onkeydown={handleKeydown}
                         class="min-h-12 resize-none flex-1"
                     />
@@ -173,7 +204,7 @@
                         <Button
                             type="submit"
                             class="min-h-12 w-24 gap-2 shrink-0"
-                            disabled={!modelState.current || !userInput.trim()}
+                            disabled={!modelState.currentModel || !userInput.trim()}
                         >
                             <SendHorizontal class="h-4 w-4" />
                             Send

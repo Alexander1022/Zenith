@@ -7,7 +7,7 @@
         children: import('svelte').Snippet;
     };
 
-    let { modelName, isTyping = false, children }: Props = $props();
+    let { modelName, children }: Props = $props();
 </script>
 
 <section class="flex h-full w-full flex-col bg-background relative overflow-hidden">

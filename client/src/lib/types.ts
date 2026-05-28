@@ -14,7 +14,7 @@ export interface LanguageModel {
 }
 
 export interface Message {
-	role: 'user' | 'assistant';
+	role: 'user' | 'assistant' | 'system';
 	content: string;
 }
 
