@@ -7,6 +7,9 @@ export const GET: RequestHandler = async ({ url }) => {
     }
 
     try {
+        // TODO: Add more search engines
+        // Some of these weirdos could want Google or Bing
+
         const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
         const response = await fetch(ddgUrl, {
             headers: {
@@ -40,7 +43,7 @@ export const GET: RequestHandler = async ({ url }) => {
 
             results.push({ title, url, snippet });
         }
-
+        // TODO: Add support for customizing the number of search results
         return json(results.slice(0, 5));
     } catch (err: any) {
         return json({ error: err.message || 'Failed to search' }, { status: 500 });
