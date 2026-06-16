@@ -30,6 +30,7 @@ export const ollamaApi = {
 	async chat(
 		model: string,
 		messages: Message[],
+		// Callback f
 		onToken: (token: string) => void,
 		signal?: AbortSignal
 	): Promise<Message> {
