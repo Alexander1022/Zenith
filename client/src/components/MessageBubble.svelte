@@ -3,6 +3,9 @@
     import TypingIndicator from './TypingIndicator.svelte';
     import { marked } from 'marked';
     import DOMPurify from 'isomorphic-dompurify';
+    import { Globe, ChevronDown } from '@lucide/svelte/icons';
+
+    let showSources = $state(false);
 
     type Props = {
         message: Message;
@@ -27,6 +30,8 @@
         const rawHtml = marked.parse(message.content) as string;
         return DOMPurify.sanitize(rawHtml);
     });
+
+    const isUrlQuery = $derived(message.searchQuery ? /^https?:\/\//i.test(message.searchQuery) : false);
 </script>
 
 <div class="flex {isUser ? 'justify-end' : 'justify-start'}">
@@ -41,8 +46,58 @@
         </div>
 
         {#if showTyping}
-            <TypingIndicator />
+            {#if message.searchStatus === 'searching'}
+                <div class="flex items-center gap-2.5 text-muted-foreground animate-pulse py-1">
+                    <Globe class="h-4 w-4 animate-spin text-primary shrink-0" />
+                    {#if message.searchQuery}
+                        <span>Searching for: "{message.searchQuery}"...</span>
+                    {:else}
+                        <span>Optimizing search query...</span>
+                    {/if}
+                </div>
+            {:else if message.searchStatus === 'scraping'}
+                <div class="flex items-center gap-2.5 text-muted-foreground animate-pulse py-1">
+                    <Globe class="h-4 w-4 animate-spin text-primary shrink-0" />
+                    <span>Reading URL: {message.searchQuery}...</span>
+                </div>
+            {:else}
+                <TypingIndicator />
+            {/if}
         {:else}
+            {#if !isUser && message.searchQuery}
+                <div class="mb-3 rounded-xl border border-muted/50 bg-background/55 p-3 shadow-xs">
+                    <button
+                        onclick={() => showSources = !showSources}
+                        class="flex items-center gap-2 text-xs font-semibold text-primary hover:underline cursor-pointer w-full text-left"
+                    >
+                        <Globe class="h-3.5 w-3.5 text-primary" />
+                        {#if isUrlQuery}
+                            <span>Read page content from URL:</span>
+                        {:else}
+                            <span>Searched the web for: "{message.searchQuery}"</span>
+                        {/if}
+                        <ChevronDown class="h-3.5 w-3.5 transition-transform duration-200 ml-auto {showSources ? 'rotate-180' : ''}" />
+                    </button>
+                    {#if showSources && message.searchResults}
+                        <div class="mt-3.5 space-y-2.5 border-t pt-3 max-h-48 overflow-y-auto">
+                            {#each message.searchResults as result, i}
+                                <div class="text-xs">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-primary/10 text-[9px] font-mono font-bold text-primary">
+                                            {i + 1}
+                                        </span>
+                                        <a href={result.url} target="_blank" rel="noopener noreferrer" class="font-medium hover:underline text-foreground block truncate max-w-[90%]">
+                                            {result.title}
+                                        </a>
+                                    </div>
+                                    <p class="text-[11px] text-muted-foreground line-clamp-4 mt-1 pl-5.5">{result.snippet}</p>
+                                </div>
+                            {/each}
+                        </div>
+                    {/if}
+                </div>
+            {/if}
+
             <div class="markdown-prose">
                 {#if isStreaming}
                     {#each streamingTokens as token, i (i)}

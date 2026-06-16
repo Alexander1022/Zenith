@@ -30,9 +30,9 @@ export const ollamaApi = {
 	async chat(
 		model: string,
 		messages: Message[],
-		// Callback f
 		onToken: (token: string) => void,
-		signal?: AbortSignal
+		signal?: AbortSignal,
+		options?: Record<string, any>
 	): Promise<Message> {
 		const response = await fetch(`${OLLAMA_BASE_URL}/chat`, {
 			method: 'POST',
@@ -42,7 +42,8 @@ export const ollamaApi = {
 			body: JSON.stringify({
 				model,
 				messages,
-				stream: true
+				stream: true,
+				options
 			}),
 			signal
 		});

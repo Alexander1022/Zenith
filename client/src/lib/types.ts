@@ -16,6 +16,9 @@ export interface LanguageModel {
 export interface Message {
 	role: 'user' | 'assistant' | 'system';
 	content: string;
+	searchQuery?: string;
+	searchResults?: { title: string; url: string; snippet: string }[];
+	searchStatus?: 'searching' | 'scraping' | 'generating';
 }
 
 export interface ChatSession {

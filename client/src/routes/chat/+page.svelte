@@ -3,7 +3,8 @@
     import { chatHistory } from '$lib/chat-history.svelte';
     import { ollamaApi } from '$lib/api/ollama';
     import type { Message } from '$lib/types';
-    import { Square, SendHorizontal, PanelLeftOpen, PanelLeftClose } from '@lucide/svelte/icons';
+    import { SYSTEM_PROMPTS } from '$lib/constants';
+    import { Square, SendHorizontal, PanelLeftOpen, PanelLeftClose, Globe } from '@lucide/svelte/icons';
     import { page } from '$app/state';
     import { goto } from '$app/navigation';
     import { onMount } from 'svelte';
@@ -74,6 +75,8 @@
         }
     });
 
+    let searchEnabled = $state(false);
+
     async function sendMessage() {
         if (!userInput.trim() || !modelState.currentModel || isTyping) return;
 
@@ -86,7 +89,107 @@
             const requestMessages = appendUserMessages(userContent, isNewSession);
             const assistantIndex = createAssistantPlaceholder();
 
-            await streamResponse(requestMessages, assistantIndex);
+            let queryMessages = [...requestMessages];
+            let searchResults: { title: string; url: string; snippet: string }[] | undefined = undefined;
+            let searchQueryText: string | undefined = undefined;
+
+            if (searchEnabled) {
+                const urlRegex = /(https?:\/\/[^\s]+)/gi;
+                const urlMatch = userContent.match(urlRegex);
+
+                if (urlMatch && urlMatch.length > 0) {
+                    const targetUrl = urlMatch[0];
+                    searchQueryText = targetUrl;
+
+                    messages[assistantIndex] = {
+                        ...messages[assistantIndex],
+                        searchQuery: targetUrl,
+                        searchStatus: 'scraping'
+                    };
+                    
+                    try {
+                        const res = await fetch(`/api/scrape?url=${encodeURIComponent(targetUrl)}`);
+                        if (res.ok) {
+                            const data = await res.json();
+                            if (data.text) {
+                                searchResults = [{
+                                    title: targetUrl,
+                                    url: targetUrl,
+                                    snippet: data.text
+                                }];
+
+                                const searchSystemMessage: Message = {
+                                    role: 'system',
+                                    content: `The following is the scraped content from the URL: "${targetUrl}". Use this context to answer the user's query.\n\nContent:\n${data.text}`
+                                };
+
+                                queryMessages.splice(queryMessages.length - 1, 0, searchSystemMessage);
+                            }
+                        }
+                    } catch (err) {
+                        console.error('URL scraping failed:', err);
+                    }
+                } else {
+                    messages[assistantIndex] = {
+                        ...messages[assistantIndex],
+                        searchStatus: 'searching'
+                    };
+
+                    let cleanQuery = userContent;
+                    try {
+                        const optimizationPrompt = SYSTEM_PROMPTS.getSearchOptimizationPrompt(userContent);
+                        const responseData = await ollamaApi.generate(modelState.currentModel.model, optimizationPrompt);
+                        if (responseData && responseData.response) {
+                            const generated = responseData.response.trim().replace(/^["']|["']$/g, '');
+                            if (generated && generated.length < 100) {
+                                cleanQuery = generated;
+                            }
+                        }
+                    } catch (err) {
+                        console.error('Query generation failed, falling back to raw message:', err);
+                    }
+
+                    searchQueryText = cleanQuery;
+
+                    messages[assistantIndex] = {
+                        ...messages[assistantIndex],
+                        searchQuery: cleanQuery,
+                        searchStatus: 'searching'
+                    };
+
+                    try {
+                        const res = await fetch(`/api/search?q=${encodeURIComponent(cleanQuery)}`);
+                        if (res.ok) {
+                            searchResults = await res.json();
+                            if (searchResults && searchResults.length > 0) {
+                                const resultsContext = searchResults.map((r, i) => 
+                                    `Source [${i+1}]: ${r.title}\nURL: ${r.url}\nSnippet: ${r.snippet}`
+                                ).join('\n\n');
+
+                                const searchSystemMessage: Message = {
+                                    role: 'system',
+                                    content: SYSTEM_PROMPTS.getSearchContextPrompt(cleanQuery, resultsContext)
+                                };
+                                
+                                queryMessages.splice(queryMessages.length - 1, 0, searchSystemMessage);
+                            }
+                        }
+                    } catch (err) {
+                        console.error('Web search failed:', err);
+                    }
+                }
+            }
+
+            if (searchResults && searchQueryText) {
+                messages[assistantIndex] = {
+                    ...messages[assistantIndex],
+                    searchQuery: searchQueryText,
+                    searchResults: searchResults,
+                    searchStatus: 'generating'
+                };
+            }
+
+            await streamResponse(queryMessages, assistantIndex);
         } finally {
             isTyping = false;
         }
@@ -138,7 +241,12 @@
                     };
                     chatHistory.updateActiveSession(messages);
                 },
-                abortController.signal
+                abortController.signal,
+                {
+                    temperature: modelState.temperature,
+                    num_ctx: modelState.numCtx,
+                    num_predict: modelState.numPredict
+                }
             );
         } catch (err: any) {
             handleStreamError(err, assistantIndex);
@@ -228,6 +336,17 @@
                 }}
             >
                 <div class="flex gap-2 items-end max-w-4xl mx-auto w-full">
+                    <Button
+                        type="button"
+                        variant={searchEnabled ? "default" : "outline"}
+                        size="icon"
+                        class="min-h-12 w-12 shrink-0 rounded-xl border-muted/40 transition-all duration-300 {searchEnabled ? 'bg-primary text-primary-foreground shadow-sm shadow-primary/30' : 'text-muted-foreground bg-background/50 hover:bg-muted'}"
+                        onclick={() => searchEnabled = !searchEnabled}
+                        title={searchEnabled ? "Web Search Active" : "Enable Web Search"}
+                    >
+                        <Globe class="h-5 w-5" />
+                    </Button>
+
                     <Textarea
                         bind:value={userInput}
                         placeholder="Type your message..."

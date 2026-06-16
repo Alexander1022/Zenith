@@ -4,6 +4,7 @@
   import type { LanguageModel } from '$lib/types';
   import { modelState } from '$lib/model-state.svelte';
   import { ollamaApi } from '$lib/api/ollama';
+  import { PARAMETER_CONFIG } from '$lib/constants';
 
   import * as Card from '$lib/components/ui/card';
   import * as Select from '$lib/components/ui/select';
@@ -14,6 +15,14 @@
   let isLoading = $state(true);
   let error = $state<string | null>(null);
   let selectedModelId = $state<string>("");
+
+  let lastNumPredict = $state(2048);
+
+  $effect(() => {
+    if (modelState.numPredict > 0) {
+      lastNumPredict = modelState.numPredict;
+    }
+  });
 
   onMount(async () => {
     try {
@@ -106,6 +115,131 @@
               placeholder="You are a helpful assistant called Zenith. You are always funny and witty in your responses. You love making jokes."
               class="min-h-25 resize-y"
           />
+        </div>
+
+        <div class="space-y-4 pt-6 border-t mt-6">
+          <h3 class="text-sm font-semibold tracking-wide text-foreground uppercase">Advanced Parameters</h3>
+          
+          <div class="space-y-2">
+            <div class="flex justify-between items-center">
+              <label for="temperature" class="text-sm font-medium leading-none">
+                Temperature
+              </label>
+              <span class="text-xs font-mono bg-muted px-2 py-0.5 rounded">{modelState.temperature}</span>
+            </div>
+            <p class="text-xs text-muted-foreground">
+              Controls randomness. Higher values (e.g. 1.0) make responses more creative, while lower values (e.g. 0.2) make them more focused and deterministic.
+            </p>
+            <div class="flex gap-4 items-center">
+              <input 
+                id="temperature" 
+                type="range" 
+                min={PARAMETER_CONFIG.TEMPERATURE.MIN} 
+                max={PARAMETER_CONFIG.TEMPERATURE.MAX} 
+                step={PARAMETER_CONFIG.TEMPERATURE.STEP} 
+                bind:value={modelState.temperature} 
+                class="w-full h-1.5 bg-secondary rounded-lg appearance-none cursor-pointer accent-primary"
+              />
+            </div>
+          </div>
+
+          <!-- Context Window -->
+          <div class="space-y-2 pt-2">
+            <div class="flex justify-between items-center">
+              <label for="num-ctx" class="text-sm font-medium leading-none">
+                Context Window (num_ctx)
+              </label>
+              <span class="text-xs font-mono bg-muted px-2 py-0.5 rounded">
+                {modelState.numCtx.toLocaleString()} tokens
+              </span>
+            </div>
+            <p class="text-xs text-muted-foreground">
+              Max combined tokens for history, prompt, and web search results. A larger window helps process longer inputs and search context.
+            </p>
+            <div class="flex gap-4 items-center">
+              <input 
+                id="num-ctx" 
+                type="range" 
+                min={PARAMETER_CONFIG.NUM_CTX.MIN} 
+                max={PARAMETER_CONFIG.NUM_CTX.MAX} 
+                step={PARAMETER_CONFIG.NUM_CTX.STEP} 
+                bind:value={modelState.numCtx} 
+                class="w-full h-1.5 bg-secondary rounded-lg appearance-none cursor-pointer accent-primary"
+              />
+            </div>
+            <div class="flex gap-2 pt-1 justify-end">
+              {#each PARAMETER_CONFIG.NUM_CTX.PRESETS as size}
+                <button 
+                  type="button"
+                  onclick={() => modelState.numCtx = size}
+                  class="text-[10px] bg-muted hover:bg-accent px-1.5 py-0.5 rounded font-mono transition-colors"
+                >
+                  {size >= 1024 ? `${size / 1024}k` : size}
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <!-- Max Output Tokens -->
+          <div class="space-y-2 pt-2">
+            <div class="flex justify-between items-center">
+              <label for="num-predict" class="text-sm font-medium leading-none">
+                Max Output Tokens (num_predict)
+              </label>
+              <div class="flex items-center gap-3">
+                <label class="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
+                  <input 
+                    type="checkbox" 
+                    checked={modelState.numPredict === -1} 
+                    onchange={(e) => {
+                      if (e.currentTarget.checked) {
+                        modelState.numPredict = -1;
+                      } else {
+                        modelState.numPredict = lastNumPredict;
+                      }
+                    }}
+                    class="rounded border-muted bg-secondary text-primary focus:ring-primary h-3.5 w-3.5"
+                  />
+                  <span>Unlimited</span>
+                </label>
+                <span class="text-xs font-mono bg-muted px-2 py-0.5 rounded">
+                  {modelState.numPredict === -1 ? 'Unlimited' : `${modelState.numPredict.toLocaleString()} tokens`}
+                </span>
+              </div>
+            </div>
+            <p class="text-xs text-muted-foreground">
+              Limits the maximum length of the generated response text in tokens.
+            </p>
+            <div class="flex gap-4 items-center">
+              <input 
+                id="num-predict" 
+                type="range" 
+                min={PARAMETER_CONFIG.NUM_PREDICT.MIN} 
+                max={PARAMETER_CONFIG.NUM_PREDICT.MAX} 
+                step={PARAMETER_CONFIG.NUM_PREDICT.STEP} 
+                disabled={modelState.numPredict === -1}
+                value={modelState.numPredict === -1 ? lastNumPredict : modelState.numPredict} 
+                oninput={(e) => {
+                  const val = parseInt(e.currentTarget.value);
+                  modelState.numPredict = val;
+                  lastNumPredict = val;
+                }}
+                class="w-full h-1.5 bg-secondary rounded-lg appearance-none cursor-pointer accent-primary disabled:opacity-30 disabled:cursor-not-allowed"
+              />
+            </div>
+            <div class="flex gap-2 pt-1 justify-end">
+              {#each PARAMETER_CONFIG.NUM_PREDICT.PRESETS as size}
+                <button 
+                  type="button"
+                  disabled={modelState.numPredict === -1}
+                  onclick={() => { modelState.numPredict = size; lastNumPredict = size; }}
+                  class="text-[10px] bg-muted hover:bg-accent disabled:opacity-30 disabled:pointer-events-none px-1.5 py-0.5 rounded font-mono transition-colors"
+                >
+                  {size >= 1024 ? `${size / 1024}k` : size}
+                </button>
+              {/each}
+            </div>
+          </div>
         </div>
       {/if}
 
