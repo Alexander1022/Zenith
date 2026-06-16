@@ -60,7 +60,8 @@
   );
 </script>
 
-<div class="container mx-auto max-w-2xl py-10 px-4">
+<div class="h-full w-full overflow-y-auto">
+  <div class="container mx-auto max-w-2xl py-10 px-4">
   <Card.Root>
     <Card.Header>
       <Card.Title>Settings</Card.Title>
@@ -276,4 +277,5 @@
 
     </Card.Content>
   </Card.Root>
+  </div>
 </div>
