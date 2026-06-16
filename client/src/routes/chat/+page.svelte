@@ -4,6 +4,9 @@
     import { ollamaApi } from '$lib/api/ollama';
     import type { Message } from '$lib/types';
     import { Square, SendHorizontal, PanelLeftOpen, PanelLeftClose } from '@lucide/svelte/icons';
+    import { page } from '$app/state';
+    import { goto } from '$app/navigation';
+    import { onMount } from 'svelte';
 
     import ChatLayout from '../../components/ChatLayout.svelte';
     import MessageBubble from '../../components/MessageBubble.svelte';
@@ -21,11 +24,53 @@
         sidebarOpen = !sidebarOpen;
     }
 
+    let scrollContainer = $state<HTMLDivElement | null>(null);
+
+    function scrollToBottom() {
+        if (scrollContainer) {
+            scrollContainer.scrollTop = scrollContainer.scrollHeight;
+        }
+    }
+
     $effect(() => {
         if (chatHistory.activeSession) {
             messages = [...chatHistory.activeSession.messages];
         } else {
             messages = [];
+        }
+    });
+
+    $effect(() => {
+        if (isTyping && messages.length > 0) {
+            const lastMessageContent = messages[messages.length - 1].content;
+            lastMessageContent;
+            scrollToBottom();
+        }
+    });
+
+    onMount(async () => {
+        if (!modelState.currentModel) {
+            try {
+                const models = await ollamaApi.getModels();
+                if (models.length > 0) {
+                    modelState.currentModel = models[0];
+                }
+            } catch (err) {
+                console.error('Failed to auto-select model:', err);
+            }
+        }
+    });
+
+    $effect(() => {
+        const promptParam = page.url.searchParams.get('prompt');
+        if (promptParam && !isTyping && modelState.currentModel) {
+            const newUrl = new URL(page.url);
+            newUrl.searchParams.delete('prompt');
+            goto(newUrl.pathname, { replaceState: true, keepFocus: true });
+
+            chatHistory.activeSessionId = null;
+            userInput = promptParam;
+            sendMessage();
         }
     });
 
@@ -162,7 +207,7 @@
             modelName={modelState.currentModel?.name}
             {isTyping}
         >
-            <div class="flex-1 overflow-y-auto p-4 pt-16 w-full">
+            <div bind:this={scrollContainer} class="flex-1 overflow-y-auto p-4 pt-16 w-full">
                 <div class="max-w-6xl mx-auto space-y-4 w-full">
                     {#each messages.filter(m => m.role !== 'system') as message}
                         <MessageBubble
