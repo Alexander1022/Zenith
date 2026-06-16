@@ -8,14 +8,21 @@
         message: Message;
         modelName?: string;
         isTyping?: boolean;
+        isStreaming?: boolean;
     };
 
-    let { message, modelName, isTyping = false }: Props = $props();
+    let { message, modelName, isTyping = false, isStreaming = false }: Props = $props();
 
     const isUser = $derived(message.role === 'user');
     const showTyping = $derived(!isUser && !message.content && isTyping);
 
-    const parsedContent = $derived(() => {
+    // Split text into words and whitespaces during streaming
+    const streamingTokens = $derived.by(() => {
+        if (!message.content) return [];
+        return message.content.split(/(\s+)/);
+    });
+
+    const parsedContent = $derived.by(() => {
         if (!message.content) return '';
         const rawHtml = marked.parse(message.content) as string;
         return DOMPurify.sanitize(rawHtml);
@@ -37,7 +44,17 @@
             <TypingIndicator />
         {:else}
             <div class="markdown-prose">
-                {@html parsedContent()}
+                {#if isStreaming}
+                    {#each streamingTokens as token, i (i)}
+                        {#if token.trim().length === 0}
+                            <span class="whitespace-token">{token}</span>
+                        {:else}
+                            <span class="morph-token">{token}</span>
+                        {/if}
+                    {/each}
+                {:else}
+                    {@html parsedContent}
+                {/if}
             </div>
         {/if}
     </div>
@@ -99,5 +116,27 @@
         display: inline-block;
         min-width: 100%;
         line-height: 1.6;
+    }
+
+    @keyframes morphIn {
+        0% {
+            opacity: 0;
+            transform: translate3d(0, 4px, 0) scale(0.97);
+        }
+        100% {
+            opacity: 1;
+            transform: translate3d(0, 0, 0) scale(1);
+        }
+    }
+
+    .morph-token {
+        display: inline-block;
+        animation: morphIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        will-change: transform, opacity;
+        white-space: pre-wrap;
+    }
+
+    .whitespace-token {
+        white-space: pre-wrap;
     }
 </style>

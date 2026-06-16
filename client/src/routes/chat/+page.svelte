@@ -169,6 +169,7 @@
                             {message}
                             modelName={modelState.currentModel?.name}
                             {isTyping}
+                            isStreaming={isTyping && message === messages[messages.length - 1]}
                         />
                     {/each}
                 </div>
