@@ -1,19 +1,19 @@
 <script lang="ts">
-    import ChatHeader from './ChatHeader.svelte';
+	import ChatHeader from './ChatHeader.svelte';
 
-    type Props = {
-        modelName?: string;
-        isTyping?: boolean;
-        children: import('svelte').Snippet;
-    };
+	type Props = {
+		modelName?: string;
+		isTyping?: boolean;
+		children: import('svelte').Snippet;
+	};
 
-    let { modelName, children }: Props = $props();
+	let { modelName, children }: Props = $props();
 </script>
 
-<section class="flex h-full w-full flex-col bg-background relative overflow-hidden">
-    <ChatHeader {modelName} />
+<section class="relative flex h-full w-full flex-col overflow-hidden bg-background">
+	<ChatHeader {modelName} />
 
-    <div class="flex min-h-0 flex-1 flex-col w-full">
-        {@render children()}
-    </div>
+	<div class="flex min-h-0 w-full flex-1 flex-col">
+		{@render children()}
+	</div>
 </section>

@@ -23,13 +23,11 @@
 		<Textarea
 			bind:value
 			placeholder="Type your message..."
-			disabled={disabled}
+			{disabled}
 			onkeydown={handleKeydown}
 			class="min-h-12 resize-none"
 		/>
 
-		<Button disabled={disabled || !value.trim()} onclick={onsend}>
-			Send
-		</Button>
+		<Button disabled={disabled || !value.trim()} onclick={onsend}>Send</Button>
 	</div>
 </div>

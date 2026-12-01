@@ -11,10 +11,13 @@ class ChatHistory {
 	isLoaded = $state(false);
 
 	private dbPromise: Promise<IDBPDatabase | null>;
+	readonly ready: Promise<void>;
+	storageError = $state<string | null>(null);
 
 	constructor() {
 		if (!browser) {
 			this.dbPromise = Promise.resolve(null);
+			this.ready = Promise.resolve();
 			return;
 		}
 
@@ -25,9 +28,18 @@ class ChatHistory {
 					store.createIndex('updatedAt', 'updatedAt');
 				}
 			}
+		}).catch(() => {
+			this.storageError = 'Chat storage is unavailable. Chats will only last for this visit.';
+			return null;
 		});
 
-		this.loadInitialData();
+		this.ready = this.loadInitialData()
+			.catch(() => {
+				this.storageError = 'Unable to load saved chats.';
+			})
+			.finally(() => {
+				this.isLoaded = true;
+			});
 	}
 
 	private async loadInitialData() {
@@ -48,7 +60,11 @@ class ChatHistory {
 		const db = await this.dbPromise;
 		if (db) {
 			const plainObject = $state.snapshot(session);
-			await db.put(STORE_NAME, plainObject);
+			try {
+				await db.put(STORE_NAME, plainObject);
+			} catch {
+				this.storageError = 'Unable to save chats. Your latest messages may be lost on reload.';
+			}
 		}
 	}
 
@@ -57,6 +73,7 @@ class ChatHistory {
 	}
 
 	async createNewSession(model: string) {
+		await this.ready;
 		const newSession: ChatSession = {
 			id: crypto.randomUUID(),
 			title: 'New Chat',
@@ -72,11 +89,11 @@ class ChatHistory {
 		await this.saveSession(newSession);
 	}
 
-	async updateActiveSession(messages: Message[]) {
-		const session = this.activeSession;
+	async updateSession(id: string, messages: Message[]) {
+		const session = this.sessions.find((session) => session.id === id);
 		if (!session) return;
 
-		session.messages = messages;
+		session.messages = $state.snapshot(messages);
 		session.updatedAt = new Date().toISOString();
 
 		if (session.title === 'New Chat' && messages.length > 0) {
@@ -102,7 +119,11 @@ class ChatHistory {
 
 		const db = await this.dbPromise;
 		if (db) {
-			await db.delete(STORE_NAME, id);
+			try {
+				await db.delete(STORE_NAME, id);
+			} catch {
+				this.storageError = 'Unable to delete the saved chat.';
+			}
 		}
 	}
 }

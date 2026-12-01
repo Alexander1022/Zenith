@@ -19,17 +19,11 @@
 
 <header class="border-b bg-background">
 	<nav class="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
-		<a href="/" class="text-lg font-semibold tracking-tight">
-			Zenith
-		</a>
+		<a href="/" class="text-lg font-semibold tracking-tight"> Zenith </a>
 
 		<div class="flex items-center gap-2">
 			{#each links as link}
-				<Button
-					variant={isActive(link.href) ? 'secondary' : 'ghost'}
-					size="sm"
-					href={link.href}
-				>
+				<Button variant={isActive(link.href) ? 'secondary' : 'ghost'} size="sm" href={link.href}>
 					{link.label}
 				</Button>
 			{/each}

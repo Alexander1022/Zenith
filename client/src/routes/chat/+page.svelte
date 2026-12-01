@@ -1,382 +1,468 @@
 <script lang="ts">
-    import { modelState } from '$lib/model-state.svelte';
-    import { chatHistory } from '$lib/chat-history.svelte';
-    import { ollamaApi } from '$lib/api/ollama';
-    import type { Message } from '$lib/types';
-    import { SYSTEM_PROMPTS } from '$lib/constants';
-    import { Square, SendHorizontal, PanelLeftOpen, PanelLeftClose, Globe } from '@lucide/svelte/icons';
-    import { page } from '$app/state';
-    import { goto } from '$app/navigation';
-    import { onMount } from 'svelte';
+	import { modelState } from '$lib/model-state.svelte';
+	import { chatHistory } from '$lib/chat-history.svelte';
+	import { ollamaApi } from '$lib/api/ollama';
+	import type { Message } from '$lib/types';
+	import { SYSTEM_PROMPTS } from '$lib/constants';
+	import {
+		Square,
+		SendHorizontal,
+		PanelLeftOpen,
+		PanelLeftClose,
+		Globe
+	} from '@lucide/svelte/icons';
+	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import { onMount, onDestroy, untrack, tick } from 'svelte';
 
-    import ChatLayout from '../../components/ChatLayout.svelte';
-    import MessageBubble from '../../components/MessageBubble.svelte';
-    import ChatSidebar from '../../components/ChatSidebar.svelte';
-    import { Button } from '$lib/components/ui/button';
-    import { Textarea } from '$lib/components/ui/textarea';
+	import ChatLayout from '../../components/ChatLayout.svelte';
+	import MessageBubble from '../../components/MessageBubble.svelte';
+	import ChatSidebar from '../../components/ChatSidebar.svelte';
+	import { Button } from '$lib/components/ui/button';
+	import { Textarea } from '$lib/components/ui/textarea';
 
-    let messages = $state<Message[]>([]);
-    let userInput = $state('');
-    let isTyping = $state(false);
-    let abortController = $state<AbortController | null>(null);
-    let sidebarOpen = $state(true);
-    
-    function toggleSidebar() {
-        sidebarOpen = !sidebarOpen;
-    }
+	let messages = $state<Message[]>([]);
+	let userInput = $state('');
+	let isTyping = $state(false);
+	let abortController = $state<AbortController | null>(null);
+	let sidebarOpen = $state(false);
+	let connectionError = $state('');
+	let modelsReady = $state(false);
+	let requestSessionId: string | null = null;
+	let followOutput = true;
 
-    let scrollContainer = $state<HTMLDivElement | null>(null);
+	function toggleSidebar() {
+		sidebarOpen = !sidebarOpen;
+	}
 
-    function scrollToBottom() {
-        if (scrollContainer) {
-            scrollContainer.scrollTop = scrollContainer.scrollHeight;
-        }
-    }
+	let scrollContainer = $state<HTMLDivElement | null>(null);
 
-    $effect(() => {
-        if (chatHistory.activeSession) {
-            messages = [...chatHistory.activeSession.messages];
-        } else {
-            messages = [];
-        }
-    });
+	function scrollToBottom() {
+		if (scrollContainer && followOutput) {
+			scrollContainer.scrollTop = scrollContainer.scrollHeight;
+		}
+	}
 
-    $effect(() => {
-        if (isTyping && messages.length > 0) {
-            const lastMessageContent = messages[messages.length - 1].content;
-            lastMessageContent;
-            scrollToBottom();
-        }
-    });
+	$effect(() => {
+		const id = chatHistory.activeSessionId;
+		untrack(() => {
+			followOutput = true;
+			messages = id ? $state.snapshot(chatHistory.activeSession?.messages ?? []) : [];
+		});
+	});
 
-    onMount(async () => {
-        if (!modelState.currentModel) {
-            try {
-                const models = await ollamaApi.getModels();
-                if (models.length > 0) {
-                    modelState.currentModel = models[0];
-                }
-            } catch (err) {
-                console.error('Failed to auto-select model:', err);
-            }
-        }
-    });
+	$effect(() => {
+		messages.length;
+		messages[messages.length - 1]?.content;
+		tick().then(scrollToBottom);
+	});
 
-    $effect(() => {
-        const promptParam = page.url.searchParams.get('prompt');
-        if (promptParam && !isTyping && modelState.currentModel) {
-            const newUrl = new URL(page.url);
-            newUrl.searchParams.delete('prompt');
-            goto(newUrl.pathname, { replaceState: true, keepFocus: true });
+	onDestroy(() => abortController?.abort());
 
-            chatHistory.activeSessionId = null;
-            userInput = promptParam;
-            sendMessage();
-        }
-    });
+	onMount(async () => {
+		sidebarOpen = window.matchMedia('(min-width: 768px)').matches;
+		try {
+			const models = await ollamaApi.getModels();
+			modelState.currentModel =
+				models.find((m) => m.model === modelState.currentModel?.model) ?? models[0] ?? null;
+			if (!models.length)
+				connectionError = 'No Ollama models found. Install a model, then reload this page.';
+		} catch (err) {
+			connectionError = 'Unable to connect to Ollama. Start Ollama and reload this page.';
+			modelState.currentModel = null;
+		} finally {
+			modelsReady = true;
+		}
+	});
 
-    let searchEnabled = $state(false);
+	$effect(() => {
+		const promptParam = page.url.searchParams.get('prompt');
+		if (
+			promptParam &&
+			modelsReady &&
+			chatHistory.isLoaded &&
+			!isTyping &&
+			modelState.currentModel
+		) {
+			const newUrl = new URL(page.url);
+			newUrl.searchParams.delete('prompt');
+			goto(newUrl.pathname + newUrl.search + newUrl.hash, { replaceState: true, keepFocus: true });
 
-    async function sendMessage() {
-        if (!userInput.trim() || !modelState.currentModel || isTyping) return;
+			chatHistory.activeSessionId = null;
+			userInput = promptParam;
+			sendMessage();
+		}
+	});
 
-        const userContent = userInput.trim();
-        userInput = '';
-        isTyping = true;
+	let searchEnabled = $state(false);
 
-        try {
-            const isNewSession = await ensureActiveSession();
-            const requestMessages = appendUserMessages(userContent, isNewSession);
-            const assistantIndex = createAssistantPlaceholder();
+	async function sendMessage() {
+		if (
+			!userInput.trim() ||
+			!modelState.currentModel ||
+			!modelsReady ||
+			!chatHistory.isLoaded ||
+			isTyping
+		)
+			return;
 
-            let queryMessages = [...requestMessages];
-            let searchResults: { title: string; url: string; snippet: string }[] | undefined = undefined;
-            let searchQueryText: string | undefined = undefined;
+		followOutput = true;
+		const userContent = userInput.trim();
+		userInput = '';
+		isTyping = true;
+		abortController = new AbortController();
+		const signal = abortController.signal;
+		const model = modelState.currentModel.model;
+		let assistantIndex = -1;
 
-            if (searchEnabled) {
-                const urlRegex = /(https?:\/\/[^\s]+)/gi;
-                const urlMatch = userContent.match(urlRegex);
+		try {
+			const isNewSession = await ensureActiveSession();
+			await tick();
+			const requestMessages = appendUserMessages(userContent, isNewSession);
+			assistantIndex = createAssistantPlaceholder();
+			requestSessionId = chatHistory.activeSessionId;
+			await saveMessages();
+			signal.throwIfAborted();
 
-                if (urlMatch && urlMatch.length > 0) {
-                    const targetUrl = urlMatch[0];
-                    searchQueryText = targetUrl;
+			let queryMessages = [...requestMessages];
+			let searchResults: { title: string; url: string; snippet: string }[] | undefined = undefined;
+			let searchQueryText: string | undefined = undefined;
 
-                    messages[assistantIndex] = {
-                        ...messages[assistantIndex],
-                        searchQuery: targetUrl,
-                        searchStatus: 'scraping'
-                    };
-                    
-                    try {
-                        const res = await fetch(`/api/scrape?url=${encodeURIComponent(targetUrl)}`);
-                        if (res.ok) {
-                            const data = await res.json();
-                            if (data.text) {
-                                searchResults = [{
-                                    title: targetUrl,
-                                    url: targetUrl,
-                                    snippet: data.text
-                                }];
+			if (searchEnabled) {
+				const urlRegex = /(https?:\/\/[^\s]+)/gi;
+				const urlMatch = userContent.match(urlRegex);
 
-                                const searchSystemMessage: Message = {
-                                    role: 'system',
-                                    content: `The following is the scraped content from the URL: "${targetUrl}". Use this context to answer the user's query.\n\nContent:\n${data.text}`
-                                };
+				if (urlMatch && urlMatch.length > 0) {
+					const targetUrl = urlMatch[0].replace(/[),.!?;]+$/, '');
+					searchQueryText = targetUrl;
 
-                                queryMessages.splice(queryMessages.length - 1, 0, searchSystemMessage);
-                            }
-                        }
-                    } catch (err) {
-                        console.error('URL scraping failed:', err);
-                    }
-                } else {
-                    messages[assistantIndex] = {
-                        ...messages[assistantIndex],
-                        searchStatus: 'searching'
-                    };
+					messages[assistantIndex] = {
+						...messages[assistantIndex],
+						searchQuery: targetUrl,
+						searchStatus: 'scraping'
+					};
 
-                    let cleanQuery = userContent;
-                    try {
-                        const optimizationPrompt = SYSTEM_PROMPTS.getSearchOptimizationPrompt(userContent);
-                        const responseData = await ollamaApi.generate(modelState.currentModel.model, optimizationPrompt);
-                        if (responseData && responseData.response) {
-                            const generated = responseData.response.trim().replace(/^["']|["']$/g, '');
-                            if (generated && generated.length < 100) {
-                                cleanQuery = generated;
-                            }
-                        }
-                    } catch (err) {
-                        console.error('Query generation failed, falling back to raw message:', err);
-                    }
+					try {
+						const res = await fetch(`/api/scrape?url=${encodeURIComponent(targetUrl)}`, { signal });
+						if (!res.ok) throw new Error((await res.json()).error || 'Unable to read the page.');
+						if (res.ok) {
+							const data = await res.json();
+							if (data.text) {
+								searchResults = [
+									{
+										title: targetUrl,
+										url: targetUrl,
+										snippet: data.text
+									}
+								];
 
-                    searchQueryText = cleanQuery;
+								const searchSystemMessage: Message = {
+									role: 'system',
+									content: `The following is the scraped content from the URL: "${targetUrl}". Use this context to answer the user's query.\n\nContent:\n${data.text}`
+								};
 
-                    messages[assistantIndex] = {
-                        ...messages[assistantIndex],
-                        searchQuery: cleanQuery,
-                        searchStatus: 'searching'
-                    };
+								queryMessages.splice(queryMessages.length - 1, 0, searchSystemMessage);
+							}
+						}
+					} catch (err) {
+						signal.throwIfAborted();
+						messages[assistantIndex].searchError =
+							'Unable to read the page. Answering without page content.';
+					}
+				} else {
+					messages[assistantIndex] = {
+						...messages[assistantIndex],
+						searchStatus: 'searching'
+					};
 
-                    try {
-                        const res = await fetch(`/api/search?q=${encodeURIComponent(cleanQuery)}`);
-                        if (res.ok) {
-                            searchResults = await res.json();
-                            if (searchResults && searchResults.length > 0) {
-                                const resultsContext = searchResults.map((r, i) => 
-                                    `Source [${i+1}]: ${r.title}\nURL: ${r.url}\nSnippet: ${r.snippet}`
-                                ).join('\n\n');
+					let cleanQuery = userContent;
+					try {
+						const optimizationPrompt = SYSTEM_PROMPTS.getSearchOptimizationPrompt(userContent);
+						const responseData = await ollamaApi.generate(model, optimizationPrompt, signal);
+						if (responseData && responseData.response) {
+							const generated = responseData.response.trim().replace(/^["']|["']$/g, '');
+							if (generated && generated.length < 100) {
+								cleanQuery = generated;
+							}
+						}
+					} catch (err) {
+						signal.throwIfAborted();
+						console.error('Query generation failed, falling back to raw message:', err);
+					}
 
-                                const searchSystemMessage: Message = {
-                                    role: 'system',
-                                    content: SYSTEM_PROMPTS.getSearchContextPrompt(cleanQuery, resultsContext)
-                                };
-                                
-                                queryMessages.splice(queryMessages.length - 1, 0, searchSystemMessage);
-                            }
-                        }
-                    } catch (err) {
-                        console.error('Web search failed:', err);
-                    }
-                }
-            }
+					searchQueryText = cleanQuery;
 
-            if (searchResults && searchQueryText) {
-                messages[assistantIndex] = {
-                    ...messages[assistantIndex],
-                    searchQuery: searchQueryText,
-                    searchResults: searchResults,
-                    searchStatus: 'generating'
-                };
-            }
+					messages[assistantIndex] = {
+						...messages[assistantIndex],
+						searchQuery: cleanQuery,
+						searchStatus: 'searching'
+					};
 
-            await streamResponse(queryMessages, assistantIndex);
-        } finally {
-            isTyping = false;
-        }
-    }
+					try {
+						const res = await fetch(`/api/search?q=${encodeURIComponent(cleanQuery)}`, { signal });
+						if (!res.ok) throw new Error((await res.json()).error || 'Web search failed.');
+						if (res.ok) {
+							searchResults = await res.json();
+							if (!searchResults?.length)
+								messages[assistantIndex].searchError =
+									'No web results found. Answering without web context.';
+							if (searchResults && searchResults.length > 0) {
+								const resultsContext = searchResults
+									.map(
+										(r, i) => `Source [${i + 1}]: ${r.title}\nURL: ${r.url}\nSnippet: ${r.snippet}`
+									)
+									.join('\n\n');
 
-    async function ensureActiveSession(): Promise<boolean> {
-        if (!chatHistory.activeSessionId) {
-            await chatHistory.createNewSession(modelState.currentModel?.model || '');
-            return true; 
-        }
-        return false;
-    }
+								const searchSystemMessage: Message = {
+									role: 'system',
+									content: SYSTEM_PROMPTS.getSearchContextPrompt(cleanQuery, resultsContext)
+								};
 
-    function appendUserMessages(userContent: string, isNewSession: boolean): Message[] {
-        if (isNewSession && modelState.systemPrompt?.trim()) {
-            messages.push({
-                role: 'system',
-                content: modelState.systemPrompt.trim()
-            });
-        }
+								queryMessages.splice(queryMessages.length - 1, 0, searchSystemMessage);
+							}
+						}
+					} catch (err) {
+						signal.throwIfAborted();
+						messages[assistantIndex].searchError =
+							'Web search failed. Answering without web context.';
+					}
+				}
+			}
 
-        messages.push({
-            role: 'user',
-            content: userContent
-        });
+			if (searchResults && searchQueryText) {
+				messages[assistantIndex] = {
+					...messages[assistantIndex],
+					searchQuery: searchQueryText,
+					searchResults: searchResults,
+					searchStatus: 'generating'
+				};
+			}
 
-        return [...messages];
-    }
+			signal.throwIfAborted();
+			await streamResponse(queryMessages, assistantIndex, model, signal);
+		} catch (err) {
+			if (assistantIndex >= 0) handleStreamError(err, assistantIndex);
+		} finally {
+			if (assistantIndex >= 0) {
+				messages[assistantIndex].searchStatus = undefined;
+				if (!messages[assistantIndex].content) messages.splice(assistantIndex, 1);
+				await saveMessages();
+			}
+			abortController = null;
+			isTyping = false;
+		}
+	}
 
-    function createAssistantPlaceholder(): number {
-        messages.push({
-            role: 'assistant',
-            content: ''
-        });
-        return messages.length - 1;
-    }
+	async function ensureActiveSession(): Promise<boolean> {
+		if (!chatHistory.activeSessionId) {
+			await chatHistory.createNewSession(modelState.currentModel?.model || '');
+			return true;
+		}
+		return false;
+	}
 
-    async function streamResponse(requestMessages: Message[], assistantIndex: number) {
-        abortController = new AbortController();
+	function appendUserMessages(userContent: string, isNewSession: boolean): Message[] {
+		if (isNewSession && modelState.systemPrompt?.trim()) {
+			messages.push({
+				role: 'system',
+				content: modelState.systemPrompt.trim()
+			});
+		}
 
-        try {
-            await ollamaApi.chat(
-                modelState.currentModel?.model || '',
-                requestMessages,
-                (token) => {
-                    messages[assistantIndex] = {
-                        ...messages[assistantIndex],
-                        content: messages[assistantIndex].content + token
-                    };
-                    chatHistory.updateActiveSession(messages);
-                },
-                abortController.signal,
-                {
-                    temperature: modelState.temperature,
-                    num_ctx: modelState.numCtx,
-                    num_predict: modelState.numPredict
-                }
-            );
-        } catch (err: any) {
-            handleStreamError(err, assistantIndex);
-        } finally {
-            abortController = null;
-        }
-    }
+		messages.push({
+			role: 'user',
+			content: userContent
+		});
 
-    function handleStreamError(err: any, assistantIndex: number) {
-        if (err.name === 'AbortError') {
-            console.log('Generation stopped by user.');
-        } else {
-            console.error('Chat error:', err);
-            messages[assistantIndex] = {
-                role: 'assistant',
-                content: messages[assistantIndex].content || 'Sorry, I encountered an error.'
-            };
-            
-            chatHistory.updateActiveSession(messages);
-        }
-    }
+		return [...messages];
+	}
 
-    function stopGeneration() {
-        if (abortController) {
-            abortController.abort();
-            abortController = null;
-            isTyping = false;
-        }
-    }
+	function createAssistantPlaceholder(): number {
+		messages.push({
+			role: 'assistant',
+			model: modelState.currentModel?.name,
+			content: ''
+		});
+		return messages.length - 1;
+	}
 
-    function handleKeydown(e: KeyboardEvent) {
-        if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            sendMessage();
-        }
-    }
+	async function saveMessages() {
+		if (requestSessionId) await chatHistory.updateSession(requestSessionId, messages);
+	}
+
+	async function streamResponse(
+		requestMessages: Message[],
+		assistantIndex: number,
+		model: string,
+		signal: AbortSignal
+	) {
+		let lastCheckpoint = 0;
+		await ollamaApi.chat(
+			model,
+			requestMessages,
+			(token) => {
+				messages[assistantIndex].content += token;
+				if (Date.now() - lastCheckpoint >= 500) {
+					lastCheckpoint = Date.now();
+					void saveMessages();
+				}
+			},
+			signal,
+			{
+				temperature: modelState.temperature,
+				num_ctx: modelState.numCtx,
+				num_predict: modelState.numPredict
+			}
+		);
+	}
+
+	function handleStreamError(err: unknown, assistantIndex: number) {
+		if (err instanceof Error && err.name === 'AbortError') return;
+		const detail = err instanceof Error ? err.message : 'An unknown error occurred.';
+		messages[assistantIndex].content += `\n\nUnable to complete the response: ${detail}`;
+	}
+
+	function stopGeneration() {
+		abortController?.abort();
+	}
+
+	function handleKeydown(e: KeyboardEvent) {
+		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+			e.preventDefault();
+			sendMessage();
+		}
+	}
 </script>
 
-<div class="flex h-full w-full overflow-hidden text-foreground">    
-    <div 
-        class="transition-all duration-300 ease-in-out overflow-hidden shrink-0"
-        style="width: {sidebarOpen ? '16rem' : '0px'};"
-    >
-        <div class="w-64 h-full shrink-0 border-r">
-            <ChatSidebar />
-        </div>
-    </div>
+<div class="flex h-full w-full overflow-hidden text-foreground">
+	<div
+		class="absolute inset-y-0 left-0 z-20 shrink-0 overflow-hidden bg-background transition-all duration-300 ease-in-out md:relative"
+		inert={!sidebarOpen}
+		style="width: {sidebarOpen ? '16rem' : '0px'};"
+	>
+		<div class="h-full w-64 shrink-0 border-r">
+			<ChatSidebar disabled={isTyping} />
+		</div>
+	</div>
 
-    <main class="flex min-w-0 flex-1 flex-col relative transition-all duration-300 bg-background overflow-hidden">        
-        <div class="absolute top-4 left-4 z-10">
-            <Button 
-                variant="outline" 
-                size="icon" 
-                class="h-8 w-8 text-muted-foreground shadow-sm bg-background/80 backdrop-blur-sm"
-                onclick={toggleSidebar}
-            >
-                {#if sidebarOpen}
-                    <PanelLeftClose class="h-4 w-4" />
-                {:else}
-                    <PanelLeftOpen class="h-4 w-4" />
-                {/if}
-            </Button>
-        </div>
+	{#if sidebarOpen}
+		<button
+			type="button"
+			class="absolute inset-0 z-10 bg-black/20 md:hidden"
+			aria-label="Close sidebar"
+			onclick={toggleSidebar}
+		></button>
+	{/if}
+	<main
+		class="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background transition-all duration-300"
+	>
+		<div class="absolute top-4 left-4 z-10">
+			<Button
+				variant="outline"
+				size="icon"
+				class="h-8 w-8 bg-background/80 text-muted-foreground shadow-sm backdrop-blur-sm"
+				aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+				aria-expanded={sidebarOpen}
+				onclick={toggleSidebar}
+			>
+				{#if sidebarOpen}
+					<PanelLeftClose class="h-4 w-4" />
+				{:else}
+					<PanelLeftOpen class="h-4 w-4" />
+				{/if}
+			</Button>
+		</div>
 
-        <ChatLayout
-            modelName={modelState.currentModel?.name}
-            {isTyping}
-        >
-            <div bind:this={scrollContainer} class="flex-1 overflow-y-auto p-4 pt-16 w-full">
-                <div class="max-w-6xl mx-auto space-y-4 w-full">
-                    {#each messages.filter(m => m.role !== 'system') as message}
-                        <MessageBubble
-                            {message}
-                            modelName={modelState.currentModel?.name}
-                            {isTyping}
-                            isStreaming={isTyping && message === messages[messages.length - 1]}
-                        />
-                    {/each}
-                </div>
-            </div>
+		<ChatLayout modelName={modelState.currentModel?.name} {isTyping}>
+			{#if connectionError || chatHistory.storageError}
+				<p role="alert" class="px-4 py-2 text-sm text-destructive">
+					{connectionError || chatHistory.storageError}
+					<a href="/settings" class="underline">Settings</a>
+				</p>
+			{/if}
+			<div
+				bind:this={scrollContainer}
+				onscroll={() => {
+					if (scrollContainer)
+						followOutput =
+							scrollContainer.scrollHeight -
+								scrollContainer.scrollTop -
+								scrollContainer.clientHeight <
+							80;
+				}}
+				class="min-h-0 w-full flex-1 overflow-y-auto p-4"
+			>
+				<div class="mx-auto w-full max-w-6xl space-y-4">
+					{#each messages.filter((m) => m.role !== 'system') as message}
+						<MessageBubble
+							{message}
+							modelName={message.model ??
+								chatHistory.activeSession?.model ??
+								modelState.currentModel?.name}
+							{isTyping}
+							isStreaming={isTyping && message === messages[messages.length - 1]}
+						/>
+					{/each}
+				</div>
+			</div>
 
-            <form
-                class="border-t bg-background p-4 shrink-0"
-                onsubmit={(e) => {
-                    e.preventDefault();
-                    sendMessage();
-                }}
-            >
-                <div class="flex gap-2 items-end max-w-4xl mx-auto w-full">
-                    <Button
-                        type="button"
-                        variant={searchEnabled ? "default" : "outline"}
-                        size="icon"
-                        class="min-h-12 w-12 shrink-0 rounded-xl border-muted/40 transition-all duration-300 {searchEnabled ? 'bg-primary text-primary-foreground shadow-sm shadow-primary/30' : 'text-muted-foreground bg-background/50 hover:bg-muted'}"
-                        onclick={() => searchEnabled = !searchEnabled}
-                        title={searchEnabled ? "Web Search Active" : "Enable Web Search"}
-                    >
-                        <Globe class="h-5 w-5" />
-                    </Button>
+			<form
+				class="shrink-0 border-t bg-background p-4"
+				onsubmit={(e) => {
+					e.preventDefault();
+					sendMessage();
+				}}
+			>
+				<div class="mx-auto flex w-full max-w-4xl items-end gap-2">
+					<Button
+						type="button"
+						variant={searchEnabled ? 'default' : 'outline'}
+						size="icon"
+						class="min-h-12 w-12 shrink-0 rounded-xl border-muted/40 transition-all duration-300 {searchEnabled
+							? 'bg-primary text-primary-foreground shadow-sm shadow-primary/30'
+							: 'bg-background/50 text-muted-foreground hover:bg-muted'}"
+						onclick={() => (searchEnabled = !searchEnabled)}
+						aria-label={searchEnabled ? 'Disable web search' : 'Enable web search'}
+						aria-pressed={searchEnabled}
+						title={searchEnabled ? 'Web Search Active' : 'Enable Web Search'}
+					>
+						<Globe class="h-5 w-5" />
+					</Button>
 
-                    <Textarea
-                        bind:value={userInput}
-                        placeholder="Type your message..."
-                        disabled={!modelState.currentModel}
-                        onkeydown={handleKeydown}
-                        class="min-h-12 resize-none flex-1"
-                    />
+					<Textarea
+						bind:value={userInput}
+						placeholder="Type your message..."
+						aria-label="Message"
+						disabled={!modelState.currentModel || !modelsReady || !chatHistory.isLoaded}
+						onkeydown={handleKeydown}
+						class="min-h-12 min-w-0 flex-1 resize-none"
+					/>
 
-                    {#if isTyping}
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            class="min-h-12 w-24 gap-2 shrink-0"
-                            onclick={stopGeneration}
-                        >
-                            <Square class="h-4 w-4 fill-current" />
-                            Stop
-                        </Button>
-                    {:else}
-                        <Button
-                            type="submit"
-                            class="min-h-12 w-24 gap-2 shrink-0"
-                            disabled={!modelState.currentModel || !userInput.trim()}
-                        >
-                            <SendHorizontal class="h-4 w-4" />
-                            Send
-                        </Button>
-                    {/if}
-                </div>
-            </form>
-        </ChatLayout>
-    </main>
+					{#if isTyping}
+						<Button
+							type="button"
+							variant="secondary"
+							class="min-h-12 w-16 shrink-0 gap-2 sm:w-24"
+							onclick={stopGeneration}
+						>
+							<Square class="h-4 w-4 fill-current" />
+							Stop
+						</Button>
+					{:else}
+						<Button
+							type="submit"
+							class="min-h-12 w-16 shrink-0 gap-2 sm:w-24"
+							disabled={!modelState.currentModel ||
+								!modelsReady ||
+								!chatHistory.isLoaded ||
+								!userInput.trim()}
+						>
+							<SendHorizontal class="h-4 w-4" />
+							Send
+						</Button>
+					{/if}
+				</div>
+			</form>
+		</ChatLayout>
+	</main>
 </div>
