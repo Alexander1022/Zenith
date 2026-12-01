@@ -2,16 +2,17 @@
 	import ChatHeader from './ChatHeader.svelte';
 
 	type Props = {
-		modelName?: string;
+		title?: string;
+		model?: import('$lib/types').LanguageModel | null;
 		isTyping?: boolean;
 		children: import('svelte').Snippet;
 	};
 
-	let { modelName, children }: Props = $props();
+	let { title, model, children }: Props = $props();
 </script>
 
 <section class="relative flex h-full w-full flex-col overflow-hidden bg-background">
-	<ChatHeader {modelName} />
+	<ChatHeader {title} {model} />
 
 	<div class="flex min-h-0 w-full flex-1 flex-col">
 		{@render children()}

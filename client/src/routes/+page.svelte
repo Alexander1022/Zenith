@@ -81,19 +81,10 @@
 <section
 	class="relative flex h-full min-h-0 flex-col items-center justify-start overflow-y-auto bg-background px-6 py-12"
 >
-	<div class="pointer-events-none absolute inset-0 overflow-hidden">
-		<div
-			class="absolute -top-[40%] -left-[20%] h-[80%] w-[80%] rounded-full bg-primary/3 blur-[120px] dark:bg-primary/5"
-		></div>
-		<div
-			class="absolute -right-[20%] -bottom-[40%] h-[80%] w-[80%] rounded-full bg-primary/3 blur-[120px] dark:bg-primary/5"
-		></div>
-	</div>
-
 	<div class="relative mx-auto flex w-full max-w-4xl flex-col items-center">
 		<div class="mb-8 text-center">
 			<h1
-				class="display-heading bg-gradient-to-b from-foreground via-foreground/90 to-foreground/50 bg-clip-text text-[clamp(3rem,8vw,5.5rem)] font-light tracking-tight text-foreground text-transparent"
+				class="font-display-head text-[clamp(4rem,10vw,7rem)] text-foreground"
 			>
 				Zenith
 			</h1>
@@ -132,7 +123,7 @@
 		{#if chatHistory.isLoaded && chatHistory.sessions.length > 0}
 			<div class="mb-12 w-full max-w-3xl">
 				<div class="mb-4 flex items-center gap-2">
-					<h2 class="text-xs font-semibold tracking-wider text-muted-foreground/60 uppercase">
+					<h2 class="label-quiet">
 						Recent Conversations
 					</h2>
 				</div>
@@ -154,7 +145,7 @@
 									{session.title}
 								</p>
 								<p
-									class="mt-0.5 truncate font-mono text-[10px] tracking-wider text-muted-foreground/70 uppercase"
+									class="mt-0.5 truncate font-mono text-xs text-muted-foreground"
 								>
 									{session.model.split(':')[0]}
 								</p>
@@ -167,7 +158,7 @@
 
 		<div class="w-full max-w-3xl">
 			<div class="mb-4 flex items-center gap-2">
-				<h2 class="text-xs font-semibold tracking-wider text-muted-foreground/60 uppercase">
+				<h2 class="label-quiet">
 					Suggested Prompts
 				</h2>
 			</div>

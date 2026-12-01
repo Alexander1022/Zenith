@@ -67,7 +67,7 @@
 <div class="h-full w-full overflow-y-auto bg-gradient-to-b from-background to-muted/30">
 	<div class="container mx-auto max-w-3xl px-6 py-12">
 		<div class="mb-10 space-y-2" in:fly={{ y: -10, duration: 400 }}>
-			<h1 class="flex items-center gap-3 text-4xl font-bold tracking-tight">
+			<h1 class="font-display-head flex items-center gap-3 text-6xl">
 				<Settings2 class="h-8 w-8 text-primary" />
 				Settings
 			</h1>
@@ -92,9 +92,9 @@
 			<!-- Model Selection Card -->
 			<div in:fly={{ y: 20, duration: 300, delay: 50 }}>
 				<Card.Root class="overflow-hidden border-muted/60 shadow-sm transition-all hover:shadow-md">
-					<div class="flex items-center gap-2 border-b border-muted/50 bg-primary/5 px-6 py-4">
+					<div class="flex items-center gap-2 border-b border-muted/50 bg-secondary/50 px-6 py-4">
 						<Cpu class="h-5 w-5 text-primary" />
-						<h2 class="text-lg font-semibold">Active Model</h2>
+						<h2 class="font-display-head text-3xl">Active Model</h2>
 					</div>
 					<Card.Content class="p-6">
 						<div class="space-y-4">
@@ -153,9 +153,9 @@
 			<!-- System Prompt Card -->
 			<div in:fly={{ y: 20, duration: 300, delay: 100 }}>
 				<Card.Root class="overflow-hidden border-muted/60 shadow-sm transition-all hover:shadow-md">
-					<div class="flex items-center gap-2 border-b border-muted/50 bg-primary/5 px-6 py-4">
+					<div class="flex items-center gap-2 border-b border-muted/50 bg-secondary/50 px-6 py-4">
 						<Sparkles class="h-5 w-5 text-primary" />
-						<h2 class="text-lg font-semibold">System Prompt</h2>
+						<h2 class="font-display-head text-3xl">System Prompt</h2>
 					</div>
 					<Card.Content class="p-6">
 						<div class="space-y-4">
@@ -178,9 +178,9 @@
 			<!-- Advanced Parameters Card -->
 			<div in:fly={{ y: 20, duration: 300, delay: 150 }}>
 				<Card.Root class="overflow-hidden border-muted/60 shadow-sm transition-all hover:shadow-md">
-					<div class="flex items-center gap-2 border-b border-muted/50 bg-primary/5 px-6 py-4">
+					<div class="flex items-center gap-2 border-b border-muted/50 bg-secondary/50 px-6 py-4">
 						<SlidersHorizontal class="h-5 w-5 text-primary" />
-						<h2 class="text-lg font-semibold">Advanced Parameters</h2>
+						<h2 class="font-display-head text-3xl">Advanced Parameters</h2>
 					</div>
 					<Card.Content class="space-y-8 p-6">
 						<div class="space-y-3">
@@ -332,15 +332,15 @@
 
 			{#if modelState.currentModel && !isLoading && !error}
 				<div in:slide={{ duration: 300, delay: 200 }}>
-					<Card.Root class="overflow-hidden border-primary/20 bg-primary/5 shadow-sm">
+					<Card.Root class="overflow-hidden border-border bg-card shadow-sm">
 						<div class="flex items-center gap-2 border-b border-primary/10 px-6 py-4">
 							<Info class="h-5 w-5 text-primary" />
-							<h3 class="text-lg font-semibold text-primary">
+							<h3 class="font-display-head text-3xl text-foreground">
 								Model Info: {modelState.currentModel.name}
 							</h3>
 							{#if modelState.currentModel.remote_model}
 								<div
-									class="ml-auto flex items-center gap-1.5 rounded-full bg-blue-500/10 px-2.5 py-1 text-xs font-medium text-blue-500"
+									class="ml-auto flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-muted-foreground"
 								>
 									<Cloud class="h-3.5 w-3.5" />
 									Cloud

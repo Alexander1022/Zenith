@@ -103,7 +103,7 @@
 <div class="flex {isUser ? 'justify-end' : 'justify-start'}">
 	<div
 		class="max-w-[90%] min-w-0 rounded-2xl px-4 py-3 text-sm leading-relaxed
-        {isUser ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'}"
+        {isUser ? 'bg-secondary text-secondary-foreground' : 'bg-muted text-foreground'}"
 	>
 		<div class="mb-1 text-xs opacity-70">
 			{isUser ? 'You' : modelName || 'Assistant'}

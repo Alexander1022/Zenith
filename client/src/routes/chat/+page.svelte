@@ -371,7 +371,7 @@
 	{#if sidebarOpen}
 		<button
 			type="button"
-			class="absolute inset-0 z-10 bg-black/20 md:hidden"
+			class="absolute inset-0 z-10 bg-scrim md:hidden"
 			aria-label="Close sidebar"
 			onclick={toggleSidebar}
 		></button>
@@ -396,7 +396,11 @@
 			</Button>
 		</div>
 
-		<ChatLayout modelName={modelState.currentModel?.name} {isTyping}>
+		<ChatLayout
+			title={chatHistory.activeSession?.title}
+			model={modelState.currentModel}
+			{isTyping}
+		>
 			{#if connectionError || chatHistory.storageError}
 				<p role="alert" class="px-4 py-2 text-sm text-destructive">
 					{connectionError || chatHistory.storageError}

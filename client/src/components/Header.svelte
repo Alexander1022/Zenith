@@ -3,9 +3,9 @@
 	import { Button } from '$lib/components/ui/button';
 
 	const links = [
-		{ href: '/', label: 'Home' },
-		{ href: '/chat', label: 'Chat' },
-		{ href: '/settings', label: 'Settings' }
+		{ href: '/', label: 'home' },
+		{ href: '/chat', label: 'chat' },
+		{ href: '/settings', label: 'settings' }
 	];
 
 	function isActive(href: string) {
@@ -19,7 +19,7 @@
 
 <header class="border-b bg-background">
 	<nav class="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
-		<a href="/" class="text-lg font-semibold tracking-tight"> Zenith </a>
+		<a href="/" class="font-display-head text-2xl"> Zenith </a>
 
 		<div class="flex items-center gap-2">
 			{#each links as link}
