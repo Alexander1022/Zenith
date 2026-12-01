@@ -2,22 +2,58 @@ import { browser } from '$app/environment';
 import type { LanguageModel } from './types';
 import { STORAGE_KEYS, PARAMETER_CONFIG } from './constants';
 
+function readStored(key: string): string | null {
+	if (!browser) return null;
+	try {
+		return localStorage.getItem(key);
+	} catch {
+		return null;
+	}
+}
+
+function writeStored(key: string, value: string) {
+	if (browser) {
+		try {
+			localStorage.setItem(key, value);
+		} catch {
+			/* Keep settings in memory. */
+		}
+	}
+}
+
+function readModel(): LanguageModel | null {
+	try {
+		const model = JSON.parse(readStored(STORAGE_KEYS.SELECTED_MODEL) || 'null');
+		return model &&
+			typeof model.model === 'string' &&
+			typeof model.name === 'string' &&
+			model.details
+			? model
+			: null;
+	} catch {
+		return null;
+	}
+}
+
+function readNumber(
+	key: string,
+	config: { MIN: number; MAX: number; DEFAULT: number },
+	unlimited = false
+) {
+	const stored = readStored(key);
+	const value = stored?.trim() ? Number(stored) : config.DEFAULT;
+	if (unlimited && value === -1) return value;
+	return Number.isFinite(value) && value >= config.MIN && value <= config.MAX
+		? value
+		: config.DEFAULT;
+}
+
 class ModelState {
-	#currentModel = $state<LanguageModel | null>(
-		browser ? JSON.parse(localStorage.getItem(STORAGE_KEYS.SELECTED_MODEL) || 'null') : null
-	);
-
-	#systemPrompt = $state<string>(browser ? localStorage.getItem(STORAGE_KEYS.SYSTEM_PROMPT) || '' : '');
-
-	#temperature = $state<number>(
-		browser ? parseFloat(localStorage.getItem(STORAGE_KEYS.TEMPERATURE) || `${PARAMETER_CONFIG.TEMPERATURE.DEFAULT}`) : PARAMETER_CONFIG.TEMPERATURE.DEFAULT
-	);
-	#numCtx = $state<number>(
-		browser ? parseInt(localStorage.getItem(STORAGE_KEYS.NUM_CTX) || `${PARAMETER_CONFIG.NUM_CTX.DEFAULT}`) : PARAMETER_CONFIG.NUM_CTX.DEFAULT
-	);
-	#numPredict = $state<number>(
-		browser ? parseInt(localStorage.getItem(STORAGE_KEYS.NUM_PREDICT) || `${PARAMETER_CONFIG.NUM_PREDICT.DEFAULT}`) : PARAMETER_CONFIG.NUM_PREDICT.DEFAULT
-	);
+	#currentModel = $state<LanguageModel | null>(readModel());
+	#systemPrompt = $state(readStored(STORAGE_KEYS.SYSTEM_PROMPT) || '');
+	#temperature = $state(readNumber(STORAGE_KEYS.TEMPERATURE, PARAMETER_CONFIG.TEMPERATURE));
+	#numCtx = $state(readNumber(STORAGE_KEYS.NUM_CTX, PARAMETER_CONFIG.NUM_CTX));
+	#numPredict = $state(readNumber(STORAGE_KEYS.NUM_PREDICT, PARAMETER_CONFIG.NUM_PREDICT, true));
 
 	get currentModel() {
 		return this.#currentModel;
@@ -26,7 +62,7 @@ class ModelState {
 	set currentModel(value: LanguageModel | null) {
 		this.#currentModel = value;
 		if (browser) {
-			localStorage.setItem(STORAGE_KEYS.SELECTED_MODEL, JSON.stringify(value ?? null));
+			writeStored(STORAGE_KEYS.SELECTED_MODEL, JSON.stringify(value ?? null));
 		}
 	}
 
@@ -37,7 +73,7 @@ class ModelState {
 	set systemPrompt(value: string) {
 		this.#systemPrompt = value;
 		if (browser) {
-			localStorage.setItem(STORAGE_KEYS.SYSTEM_PROMPT, value);
+			writeStored(STORAGE_KEYS.SYSTEM_PROMPT, value);
 		}
 	}
 
@@ -48,7 +84,7 @@ class ModelState {
 	set temperature(value: number) {
 		this.#temperature = value;
 		if (browser) {
-			localStorage.setItem(STORAGE_KEYS.TEMPERATURE, value.toString());
+			writeStored(STORAGE_KEYS.TEMPERATURE, value.toString());
 		}
 	}
 
@@ -59,7 +95,7 @@ class ModelState {
 	set numCtx(value: number) {
 		this.#numCtx = value;
 		if (browser) {
-			localStorage.setItem(STORAGE_KEYS.NUM_CTX, value.toString());
+			writeStored(STORAGE_KEYS.NUM_CTX, value.toString());
 		}
 	}
 
@@ -70,7 +106,7 @@ class ModelState {
 	set numPredict(value: number) {
 		this.#numPredict = value;
 		if (browser) {
-			localStorage.setItem(STORAGE_KEYS.NUM_PREDICT, value.toString());
+			writeStored(STORAGE_KEYS.NUM_PREDICT, value.toString());
 		}
 	}
 }

@@ -3,6 +3,7 @@ export interface LanguageModel {
 	model: string;
 	remote_model?: string;
 	remote_host?: string;
+	capabilities?: string[];
 	modified_at: string;
 	size: number;
 	details: {
@@ -16,7 +17,9 @@ export interface LanguageModel {
 export interface Message {
 	role: 'user' | 'assistant' | 'system';
 	content: string;
+	model?: string;
 	searchQuery?: string;
+	searchError?: string;
 	searchResults?: { title: string; url: string; snippet: string }[];
 	searchStatus?: 'searching' | 'scraping' | 'generating';
 }
