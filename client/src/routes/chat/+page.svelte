@@ -14,6 +14,7 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { onMount, onDestroy, untrack, tick } from 'svelte';
+	import { trackScrollFollow } from '$lib/scroll-follow';
 
 	import ChatLayout from '../../components/ChatLayout.svelte';
 	import MessageBubble from '../../components/MessageBubble.svelte';
@@ -56,6 +57,20 @@
 		messages[messages.length - 1]?.content;
 		messages[messages.length - 1]?.thinking;
 		tick().then(scrollToBottom);
+	});
+
+	// The answer is revealed gradually, so follow the rendered height, not the raw text.
+	let messagesEl = $state<HTMLDivElement | null>(null);
+	$effect(() => {
+		if (!messagesEl) return;
+		const observer = new ResizeObserver(() => scrollToBottom());
+		observer.observe(messagesEl);
+		return () => observer.disconnect();
+	});
+
+	// Stop following when the user scrolls up; resume when they return to the bottom.
+	$effect(() => {
+		if (scrollContainer) return trackScrollFollow(scrollContainer, (f) => (followOutput = f));
 	});
 
 	onDestroy(() => abortController?.abort());
@@ -388,19 +403,8 @@
 					<a href="/settings" class="underline">Settings</a>
 				</p>
 			{/if}
-			<div
-				bind:this={scrollContainer}
-				onscroll={() => {
-					if (scrollContainer)
-						followOutput =
-							scrollContainer.scrollHeight -
-								scrollContainer.scrollTop -
-								scrollContainer.clientHeight <
-							80;
-				}}
-				class="min-h-0 w-full flex-1 overflow-y-auto p-4"
-			>
-				<div class="mx-auto w-full max-w-6xl space-y-4">
+			<div bind:this={scrollContainer} class="min-h-0 w-full flex-1 overflow-y-auto p-4">
+				<div bind:this={messagesEl} class="mx-auto w-full max-w-6xl space-y-4">
 					{#each messages.filter((m) => m.role !== 'system') as message}
 						<MessageBubble
 							{message}

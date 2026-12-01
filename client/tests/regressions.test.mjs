@@ -198,3 +198,98 @@ test('chat streams thinking separately from the answer', async () => {
 	assert.equal(thinking, 'Let me think.');
 	assert.deepEqual(result, { role: 'assistant', content: 'Answer', thinking: 'Let me think.' });
 });
+
+test('streamed markdown renders incrementally and ends identical to a full render', async () => {
+	const { createStreamRenderer, renderMarkdown, closeOpenSyntax } = await server.ssrLoadModule(
+		'/src/lib/stream-markdown.ts'
+	);
+	const doc = [
+		'# Title',
+		'',
+		'Some **bold** text and `code`.',
+		'',
+		'- one',
+		'- two',
+		'',
+		'```js',
+		'const a = 1;',
+		'',
+		'const b = 2;',
+		'```',
+		'',
+		'| a | b |',
+		'|---|---|',
+		'| 1 | 2 |',
+		'',
+		'Final paragraph.'
+	].join('\n');
+	const update = createStreamRenderer();
+	let previous = [];
+	let result;
+	for (let i = 1; i <= doc.length; i++) {
+		result = update(doc.slice(0, i));
+		// Finished blocks are append-only: earlier ones never change.
+		assert.deepEqual(result.stable.slice(0, previous.length), previous);
+		previous = result.stable;
+	}
+	const joined = result.stable.map((b) => b.html).join('') + result.tail;
+	assert.equal(joined.replace(/\s+/g, ''), renderMarkdown(doc).replace(/\s+/g, ''));
+
+	assert.equal(closeOpenSyntax('```js\nconst a'), '```js\nconst a\n```');
+	assert.equal(closeOpenSyntax('some **bol'), 'some **bol**');
+	assert.equal(closeOpenSyntax('use `npm'), 'use `npm`');
+	assert.equal(closeOpenSyntax('```\na ** b\n```'), '```\na ** b\n```');
+
+	// Replaced text (e.g. another chat) starts over instead of keeping stale blocks.
+	assert.deepEqual(update('Other\n\nchat').stable.length, 1);
+	assert.equal(update('Other\n\nchat').stable[0].html.includes('Other'), true);
+});
+
+test('scrolling up stops auto-follow until the user returns to the bottom', async () => {
+	const { trackScrollFollow } = await server.ssrLoadModule('/src/lib/scroll-follow.ts');
+	const hadWindow = 'window' in globalThis;
+	if (!hadWindow) globalThis.window = new EventTarget();
+	const el = Object.assign(new EventTarget(), {
+		scrollTop: 600,
+		scrollHeight: 1000,
+		clientHeight: 400
+	});
+	const wheel = (deltaY, target = el) => {
+		const e = new Event('wheel');
+		Object.defineProperties(e, { deltaY: { value: deltaY }, target: { value: target } });
+		el.dispatchEvent(e);
+	};
+	const scrollTo = (top) => {
+		el.scrollTop = top;
+		el.dispatchEvent(new Event('scroll'));
+	};
+	let follow = true;
+	const stop = trackScrollFollow(el, (f) => (follow = f));
+
+	wheel(-40); // a single small wheel notch up is enough
+	assert.equal(follow, false);
+	el.scrollHeight = 1400; // output keeps growing while the user reads
+	scrollTo(580);
+	assert.equal(follow, false);
+	scrollTo(990); // back at the bottom
+	assert.equal(follow, true);
+
+	// Dragging the scrollbar up also releases it; content shrinking on its own does not.
+	el.dispatchEvent(new Event('pointerdown'));
+	scrollTo(700);
+	assert.equal(follow, false);
+	window.dispatchEvent(new Event('pointerup'));
+	scrollTo(1000);
+	assert.equal(follow, true);
+	el.scrollHeight = 1300;
+	scrollTo(900);
+	assert.equal(follow, true);
+
+	// Scrolling up inside a nested scroll box (the thinking panel) leaves the page following.
+	const inner = { scrollHeight: 500, clientHeight: 200, scrollTop: 100, parentElement: el };
+	wheel(-40, inner);
+	assert.equal(follow, true);
+
+	stop();
+	if (!hadWindow) delete globalThis.window;
+});
