@@ -1,281 +1,398 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { Cloud } from '@lucide/svelte/icons';
-  import type { LanguageModel } from '$lib/types';
-  import { modelState } from '$lib/model-state.svelte';
-  import { ollamaApi } from '$lib/api/ollama';
-  import { PARAMETER_CONFIG } from '$lib/constants';
+	import { onMount } from 'svelte';
+	import { fade, fly, slide } from 'svelte/transition';
+	import { Cloud, Settings2, Sparkles, Cpu, SlidersHorizontal, Info } from '@lucide/svelte/icons';
+	import type { LanguageModel } from '$lib/types';
+	import { modelState } from '$lib/model-state.svelte';
+	import { ollamaApi } from '$lib/api/ollama';
+	import { PARAMETER_CONFIG } from '$lib/constants';
 
-  import * as Card from '$lib/components/ui/card';
-  import * as Select from '$lib/components/ui/select';
-  import * as Alert from '$lib/components/ui/alert';
-  import { Textarea } from '$lib/components/ui/textarea';
+	import * as Card from '$lib/components/ui/card';
+	import * as Select from '$lib/components/ui/select';
+	import * as Alert from '$lib/components/ui/alert';
+	import { Textarea } from '$lib/components/ui/textarea';
+	import { Badge } from '$lib/components/ui/badge';
 
-  let models = $state<LanguageModel[]>([]);
-  let isLoading = $state(true);
-  let error = $state<string | null>(null);
-  let selectedModelId = $state<string>("");
+	let models = $state<LanguageModel[]>([]);
+	let isLoading = $state(true);
+	let error = $state<string | null>(null);
+	let selectedModelId = $state<string>('');
 
-  let lastNumPredict = $state(2048);
+	let lastNumPredict = $state(2048);
 
-  $effect(() => {
-    if (modelState.numPredict > 0) {
-      lastNumPredict = modelState.numPredict;
-    }
-  });
+	$effect(() => {
+		if (modelState.numPredict > 0) {
+			lastNumPredict = modelState.numPredict;
+		}
+	});
 
-  onMount(async () => {
-    try {
-      models = await ollamaApi.getModels();
-      if (models.length > 0) {
-        const persisted = models.find(m => m.model === modelState.currentModel?.model);
-        modelState.currentModel = persisted ?? models[0];
-        
-        if (modelState.currentModel) {
-          selectedModelId = modelState.currentModel.model;
-        }
-      }
-    } catch (e: any) {
-      if (e.message === "Failed to fetch") {
-        error = "Unable to connect to Ollama API. Please ensure Ollama is running and accessible.";
-      } else {
-        error = e.message || "An unknown error occurred while fetching models.";
-      }
-    } finally {
-      isLoading = false;
-    }
-  });
+	onMount(async () => {
+		try {
+			models = await ollamaApi.getModels(true);
+			if (models.length === 0) modelState.currentModel = null;
+			if (models.length > 0) {
+				const persisted = models.find((m) => m.model === modelState.currentModel?.model);
+				modelState.currentModel = persisted ?? models[0];
 
-  $effect(() => {
-    if (selectedModelId && models.length > 0) {
-      const found = models.find(m => m.model === selectedModelId);
-      if (found) {
-        modelState.currentModel = found;
-      }
-    }
-  });
+				if (modelState.currentModel) {
+					selectedModelId = modelState.currentModel.model;
+				}
+			}
+		} catch (e: any) {
+			if (e.message === 'Failed to fetch') {
+				error = 'Unable to connect to Ollama API. Please ensure Ollama is running and accessible.';
+			} else {
+				error = e.message || 'An unknown error occurred while fetching models.';
+			}
+		} finally {
+			isLoading = false;
+		}
+	});
 
-  let triggerLabel = $derived(
-    models.find(m => m.model === selectedModelId)?.name || "Select a model..."
-  );
+	$effect(() => {
+		if (selectedModelId && models.length > 0) {
+			const found = models.find((m) => m.model === selectedModelId);
+			if (found) {
+				modelState.currentModel = found;
+			}
+		}
+	});
+
+	let triggerLabel = $derived(
+		models.find((m) => m.model === selectedModelId)?.name || 'Select a model...'
+	);
+	let selectedModel = $derived(models.find((m) => m.model === selectedModelId));
 </script>
 
-<div class="h-full w-full overflow-y-auto">
-  <div class="container mx-auto max-w-2xl py-10 px-4">
-  <Card.Root>
-    <Card.Header>
-      <Card.Title>Settings</Card.Title>
-      <Card.Description>Configure Zenith and select your active language model.</Card.Description>
-    </Card.Header>
-    <Card.Content class="space-y-6">
-      
-      {#if isLoading}
-        <div class="flex items-center justify-center py-6 text-muted-foreground">
-          <p>Loading models...</p>
-        </div>
-      {:else if error}
-        <Alert.Root variant="destructive">
-          <Alert.Title>Connection Error</Alert.Title>
-          <Alert.Description>{error}</Alert.Description>
-        </Alert.Root>
-      {:else}
-        <div class="space-y-3">
-          <label for="model-select" class="text-sm font-medium leading-none">
-            Select a Model
-          </label>
+<div class="h-full w-full overflow-y-auto bg-gradient-to-b from-background to-muted/30">
+	<div class="container mx-auto max-w-3xl px-6 py-12">
+		<div class="mb-10 space-y-2" in:fly={{ y: -10, duration: 400 }}>
+			<h1 class="flex items-center gap-3 text-4xl font-bold tracking-tight">
+				<Settings2 class="h-8 w-8 text-primary" />
+				Settings
+			</h1>
+			<p class="text-lg text-muted-foreground">
+				Configure Zenith and personalize your AI experience.
+			</p>
+		</div>
 
-          <Select.Root type="single" bind:value={selectedModelId}>
-            <Select.Trigger id="model-select" class="w-full">
-              {triggerLabel}
-            </Select.Trigger>
-          
-            <Select.Content>
-              {#each models as model}
-                <Select.Item value={model.model} label={model.name}>
-                  <div class="flex items-center justify-between w-full">
-                    <span>{model.name}</span>
-                  </div>
-                </Select.Item>
-              {/each}
-            </Select.Content>
-          </Select.Root>
-        </div>
+		<div class="space-y-8 pb-12">
+			{#if isLoading}
+				<div class="flex items-center justify-center py-12 text-muted-foreground" in:fade>
+					<div class="h-8 w-8 animate-spin rounded-full border-b-2 border-primary"></div>
+				</div>
+			{:else if error}
+				<div in:fade>
+					<Alert.Root variant="destructive">
+						<Alert.Title>Connection Error</Alert.Title>
+						<Alert.Description>{error}</Alert.Description>
+					</Alert.Root>
+				</div>
+			{/if}
+			<!-- Model Selection Card -->
+			<div in:fly={{ y: 20, duration: 300, delay: 50 }}>
+				<Card.Root class="overflow-hidden border-muted/60 shadow-sm transition-all hover:shadow-md">
+					<div class="flex items-center gap-2 border-b border-muted/50 bg-primary/5 px-6 py-4">
+						<Cpu class="h-5 w-5 text-primary" />
+						<h2 class="text-lg font-semibold">Active Model</h2>
+					</div>
+					<Card.Content class="p-6">
+						<div class="space-y-4">
+							{#if !isLoading && !error && models.length === 0}
+								<p role="status" class="text-sm text-muted-foreground">
+									No models installed. Run <code>ollama pull llama3.2</code>, then reload this page.
+								</p>
+							{/if}
+							<div class="flex flex-col space-y-1.5">
+								<label
+									for="model-select"
+									class="text-sm leading-none font-medium text-foreground/80"
+								>
+									Select your language model
+								</label>
+								<p class="mb-3 text-sm text-muted-foreground">
+									Choose the AI model that will power your conversations.
+								</p>
+							</div>
 
-        <div class="space-y-3 pt-4 border-t mt-6">
-          <label for="system-prompt" class="text-sm font-medium leading-none">
-              System Prompt <span class="text-muted-foreground font-normal">(Optional)</span>
-          </label>
-          
-          <p class="text-xs text-muted-foreground">
-              Instructions that define how the AI should behave. This will be applied to all new chats.
-          </p>
-          
-          <Textarea 
-              id="system-prompt"
-              bind:value={modelState.systemPrompt}
-              placeholder="You are a helpful assistant called Zenith. You are always funny and witty in your responses. You love making jokes."
-              class="min-h-25 resize-y"
-          />
-        </div>
+							<Select.Root type="single" bind:value={selectedModelId}>
+								<Select.Trigger
+									disabled={isLoading || !!error || models.length === 0}
+									id="model-select"
+									class="h-11 w-full text-base sm:w-[400px]"
+								>
+									<span class="flex min-w-0 items-center gap-2">
+										<span class="truncate">{triggerLabel}</span>
+										{#if selectedModel?.capabilities?.includes('tools')}
+											<Badge variant="secondary">Tool use</Badge>
+										{/if}
+									</span>
+								</Select.Trigger>
 
-        <div class="space-y-4 pt-6 border-t mt-6">
-          <h3 class="text-sm font-semibold tracking-wide text-foreground uppercase">Advanced Parameters</h3>
-          
-          <div class="space-y-2">
-            <div class="flex justify-between items-center">
-              <label for="temperature" class="text-sm font-medium leading-none">
-                Temperature
-              </label>
-              <span class="text-xs font-mono bg-muted px-2 py-0.5 rounded">{modelState.temperature}</span>
-            </div>
-            <p class="text-xs text-muted-foreground">
-              Controls randomness. Higher values (e.g. 1.0) make responses more creative, while lower values (e.g. 0.2) make them more focused and deterministic.
-            </p>
-            <div class="flex gap-4 items-center">
-              <input 
-                id="temperature" 
-                type="range" 
-                min={PARAMETER_CONFIG.TEMPERATURE.MIN} 
-                max={PARAMETER_CONFIG.TEMPERATURE.MAX} 
-                step={PARAMETER_CONFIG.TEMPERATURE.STEP} 
-                bind:value={modelState.temperature} 
-                class="w-full h-1.5 bg-secondary rounded-lg appearance-none cursor-pointer accent-primary"
-              />
-            </div>
-          </div>
+								<Select.Content>
+									{#each models as model}
+										<Select.Item value={model.model} label={model.name}>
+											<div class="flex min-w-0 flex-1 items-center justify-between gap-3 pr-5">
+												<span class="truncate">{model.name}</span>
+												{#if model.capabilities?.includes('tools')}
+													<Badge variant="secondary">Tool use</Badge>
+												{/if}
+											</div>
+										</Select.Item>
+									{/each}
+								</Select.Content>
+							</Select.Root>
+							<p class="text-xs text-muted-foreground">
+								The Tool use badge marks models that support tool calling for agents.
+							</p>
+						</div>
+					</Card.Content>
+				</Card.Root>
+			</div>
 
-          <!-- Context Window -->
-          <div class="space-y-2 pt-2">
-            <div class="flex justify-between items-center">
-              <label for="num-ctx" class="text-sm font-medium leading-none">
-                Context Window (num_ctx)
-              </label>
-              <span class="text-xs font-mono bg-muted px-2 py-0.5 rounded">
-                {modelState.numCtx.toLocaleString()} tokens
-              </span>
-            </div>
-            <p class="text-xs text-muted-foreground">
-              Max combined tokens for history, prompt, and web search results. A larger window helps process longer inputs and search context.
-            </p>
-            <div class="flex gap-4 items-center">
-              <input 
-                id="num-ctx" 
-                type="range" 
-                min={PARAMETER_CONFIG.NUM_CTX.MIN} 
-                max={PARAMETER_CONFIG.NUM_CTX.MAX} 
-                step={PARAMETER_CONFIG.NUM_CTX.STEP} 
-                bind:value={modelState.numCtx} 
-                class="w-full h-1.5 bg-secondary rounded-lg appearance-none cursor-pointer accent-primary"
-              />
-            </div>
-            <div class="flex gap-2 pt-1 justify-end">
-              {#each PARAMETER_CONFIG.NUM_CTX.PRESETS as size}
-                <button 
-                  type="button"
-                  onclick={() => modelState.numCtx = size}
-                  class="text-[10px] bg-muted hover:bg-accent px-1.5 py-0.5 rounded font-mono transition-colors"
-                >
-                  {size >= 1024 ? `${size / 1024}k` : size}
-                </button>
-              {/each}
-            </div>
-          </div>
+			<!-- System Prompt Card -->
+			<div in:fly={{ y: 20, duration: 300, delay: 100 }}>
+				<Card.Root class="overflow-hidden border-muted/60 shadow-sm transition-all hover:shadow-md">
+					<div class="flex items-center gap-2 border-b border-muted/50 bg-primary/5 px-6 py-4">
+						<Sparkles class="h-5 w-5 text-primary" />
+						<h2 class="text-lg font-semibold">System Prompt</h2>
+					</div>
+					<Card.Content class="p-6">
+						<div class="space-y-4">
+							<p class="text-sm text-muted-foreground">
+								Instructions that define how the AI should behave. This will be applied to all new
+								chats as the underlying context.
+							</p>
 
-          <!-- Max Output Tokens -->
-          <div class="space-y-2 pt-2">
-            <div class="flex justify-between items-center">
-              <label for="num-predict" class="text-sm font-medium leading-none">
-                Max Output Tokens (num_predict)
-              </label>
-              <div class="flex items-center gap-3">
-                <label class="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
-                  <input 
-                    type="checkbox" 
-                    checked={modelState.numPredict === -1} 
-                    onchange={(e) => {
-                      if (e.currentTarget.checked) {
-                        modelState.numPredict = -1;
-                      } else {
-                        modelState.numPredict = lastNumPredict;
-                      }
-                    }}
-                    class="rounded border-muted bg-secondary text-primary focus:ring-primary h-3.5 w-3.5"
-                  />
-                  <span>Unlimited</span>
-                </label>
-                <span class="text-xs font-mono bg-muted px-2 py-0.5 rounded">
-                  {modelState.numPredict === -1 ? 'Unlimited' : `${modelState.numPredict.toLocaleString()} tokens`}
-                </span>
-              </div>
-            </div>
-            <p class="text-xs text-muted-foreground">
-              Limits the maximum length of the generated response text in tokens.
-            </p>
-            <div class="flex gap-4 items-center">
-              <input 
-                id="num-predict" 
-                type="range" 
-                min={PARAMETER_CONFIG.NUM_PREDICT.MIN} 
-                max={PARAMETER_CONFIG.NUM_PREDICT.MAX} 
-                step={PARAMETER_CONFIG.NUM_PREDICT.STEP} 
-                disabled={modelState.numPredict === -1}
-                value={modelState.numPredict === -1 ? lastNumPredict : modelState.numPredict} 
-                oninput={(e) => {
-                  const val = parseInt(e.currentTarget.value);
-                  modelState.numPredict = val;
-                  lastNumPredict = val;
-                }}
-                class="w-full h-1.5 bg-secondary rounded-lg appearance-none cursor-pointer accent-primary disabled:opacity-30 disabled:cursor-not-allowed"
-              />
-            </div>
-            <div class="flex gap-2 pt-1 justify-end">
-              {#each PARAMETER_CONFIG.NUM_PREDICT.PRESETS as size}
-                <button 
-                  type="button"
-                  disabled={modelState.numPredict === -1}
-                  onclick={() => { modelState.numPredict = size; lastNumPredict = size; }}
-                  class="text-[10px] bg-muted hover:bg-accent disabled:opacity-30 disabled:pointer-events-none px-1.5 py-0.5 rounded font-mono transition-colors"
-                >
-                  {size >= 1024 ? `${size / 1024}k` : size}
-                </button>
-              {/each}
-            </div>
-          </div>
-        </div>
-      {/if}
+							<Textarea
+								id="system-prompt"
+								bind:value={modelState.systemPrompt}
+								placeholder="You are a helpful assistant called Zenith. You are always funny and witty in your responses. You love making jokes."
+								class="min-h-32 resize-y bg-muted/30 p-4 text-base transition-colors focus:bg-background"
+							/>
+						</div>
+					</Card.Content>
+				</Card.Root>
+			</div>
 
-      {#if modelState.currentModel && !isLoading && !error}
-        <div class="rounded-lg border bg-card text-card-foreground shadow-sm p-4 mt-6">
-          <h3 class="font-semibold tracking-tight mb-4 flex items-center gap-2">
-            Model Details
-            {#if modelState.currentModel.remote_model}
-              <Cloud class="h-4 w-4 text-blue-500" />
-            {/if}
-          </h3>
-          <dl class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2">
-            <div class="sm:col-span-1">
-              <dt class="text-sm font-medium text-muted-foreground">Name</dt>
-              <dd class="mt-1 text-sm text-foreground">{modelState.currentModel.name}</dd>
-            </div>
-            <div class="sm:col-span-1">
-              <dt class="text-sm font-medium text-muted-foreground">Environment</dt>
-              <dd class="mt-1 text-sm text-foreground">
-                {modelState.currentModel.remote_model ? 'Cloud (Remote)' : 'Local'}
-              </dd>
-            </div>
-            <div class="sm:col-span-1">
-              <dt class="text-sm font-medium text-muted-foreground">Parameter Size</dt>
-              <dd class="mt-1 text-sm text-foreground">{modelState.currentModel.details.parameter_size || 'N/A'}</dd>
-            </div>
-            <div class="sm:col-span-1">
-              <dt class="text-sm font-medium text-muted-foreground">Quantization</dt>
-              <dd class="mt-1 text-sm text-foreground">{modelState.currentModel.details.quantization_level || 'N/A'}</dd>
-            </div>
-          </dl>
-        </div>
-      {/if}
+			<!-- Advanced Parameters Card -->
+			<div in:fly={{ y: 20, duration: 300, delay: 150 }}>
+				<Card.Root class="overflow-hidden border-muted/60 shadow-sm transition-all hover:shadow-md">
+					<div class="flex items-center gap-2 border-b border-muted/50 bg-primary/5 px-6 py-4">
+						<SlidersHorizontal class="h-5 w-5 text-primary" />
+						<h2 class="text-lg font-semibold">Advanced Parameters</h2>
+					</div>
+					<Card.Content class="space-y-8 p-6">
+						<div class="space-y-3">
+							<div class="flex flex-wrap items-center justify-between gap-3">
+								<label
+									for="temperature"
+									class="text-sm leading-none font-medium text-foreground/80"
+								>
+									Temperature
+								</label>
+								<span
+									class="rounded-md border border-muted bg-muted/50 px-2.5 py-1 font-mono text-sm text-foreground"
+								>
+									{modelState.temperature.toFixed(2)}
+								</span>
+							</div>
+							<p class="text-sm text-muted-foreground">
+								Controls randomness. Higher values (e.g. 1.0) make responses more creative, while
+								lower values (e.g. 0.2) make them more focused and deterministic.
+							</p>
+							<div class="flex items-center gap-4 pt-2">
+								<input
+									id="temperature"
+									type="range"
+									min={PARAMETER_CONFIG.TEMPERATURE.MIN}
+									max={PARAMETER_CONFIG.TEMPERATURE.MAX}
+									step={PARAMETER_CONFIG.TEMPERATURE.STEP}
+									bind:value={modelState.temperature}
+									class="h-2 w-full cursor-pointer appearance-none rounded-lg bg-secondary accent-primary"
+								/>
+							</div>
+						</div>
 
-    </Card.Content>
-  </Card.Root>
-  </div>
+						<!-- Context Window -->
+						<div class="space-y-3 border-t border-border/50 pt-4">
+							<div class="flex flex-wrap items-center justify-between gap-3">
+								<label for="num-ctx" class="text-sm leading-none font-medium text-foreground/80">
+									Context Window (num_ctx)
+								</label>
+								<span
+									class="rounded-md border border-muted bg-muted/50 px-2.5 py-1 font-mono text-sm text-foreground"
+								>
+									{modelState.numCtx.toLocaleString()} tokens
+								</span>
+							</div>
+							<p class="text-sm text-muted-foreground">
+								Max combined tokens for history, prompt, and web search results. A larger window
+								helps process longer inputs and search context.
+							</p>
+							<div class="flex items-center gap-4 pt-2">
+								<input
+									id="num-ctx"
+									type="range"
+									min={PARAMETER_CONFIG.NUM_CTX.MIN}
+									max={PARAMETER_CONFIG.NUM_CTX.MAX}
+									step={PARAMETER_CONFIG.NUM_CTX.STEP}
+									bind:value={modelState.numCtx}
+									class="h-2 w-full cursor-pointer appearance-none rounded-lg bg-secondary accent-primary"
+								/>
+							</div>
+							<div class="flex flex-wrap gap-2 pt-2">
+								{#each PARAMETER_CONFIG.NUM_CTX.PRESETS as size}
+									<button
+										type="button"
+										onclick={() => (modelState.numCtx = size)}
+										class="rounded-md border border-transparent bg-muted px-2.5 py-1 font-mono text-xs transition-colors hover:border-primary/50 hover:bg-primary hover:text-primary-foreground"
+									>
+										{size >= 1024 ? `${size / 1024}k` : size}
+									</button>
+								{/each}
+							</div>
+						</div>
+
+						<!-- Max Output Tokens -->
+						<div class="space-y-3 border-t border-border/50 pt-4">
+							<div class="flex flex-wrap items-center justify-between gap-3">
+								<label
+									for="num-predict"
+									class="text-sm leading-none font-medium text-foreground/80"
+								>
+									Max Output Tokens (num_predict)
+								</label>
+								<div class="flex items-center gap-4">
+									<label
+										class="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground transition-colors select-none hover:text-foreground"
+									>
+										<input
+											type="checkbox"
+											checked={modelState.numPredict === -1}
+											onchange={(e) => {
+												if (e.currentTarget.checked) {
+													modelState.numPredict = -1;
+												} else {
+													modelState.numPredict = lastNumPredict;
+												}
+											}}
+											class="h-4 w-4 rounded border-muted bg-secondary text-primary focus:ring-primary focus:ring-offset-background"
+										/>
+										<span>Unlimited</span>
+									</label>
+									<span
+										class="min-w-[100px] rounded-md border border-muted bg-muted/50 px-2.5 py-1 text-center font-mono text-sm text-foreground"
+									>
+										{modelState.numPredict === -1
+											? 'Unlimited'
+											: `${modelState.numPredict.toLocaleString()} tokens`}
+									</span>
+								</div>
+							</div>
+							<p class="text-sm text-muted-foreground">
+								Limits the maximum length of the generated response text in tokens.
+							</p>
+							<div class="flex items-center gap-4 pt-2">
+								<input
+									id="num-predict"
+									type="range"
+									min={PARAMETER_CONFIG.NUM_PREDICT.MIN}
+									max={PARAMETER_CONFIG.NUM_PREDICT.MAX}
+									step={PARAMETER_CONFIG.NUM_PREDICT.STEP}
+									disabled={modelState.numPredict === -1}
+									value={modelState.numPredict === -1 ? lastNumPredict : modelState.numPredict}
+									oninput={(e) => {
+										const val = parseInt(e.currentTarget.value);
+										modelState.numPredict = val;
+										lastNumPredict = val;
+									}}
+									class="h-2 w-full cursor-pointer appearance-none rounded-lg bg-secondary accent-primary disabled:cursor-not-allowed disabled:opacity-30"
+								/>
+							</div>
+							<div class="flex flex-wrap gap-2 pt-2">
+								{#each PARAMETER_CONFIG.NUM_PREDICT.PRESETS as size}
+									<button
+										type="button"
+										disabled={modelState.numPredict === -1}
+										onclick={() => {
+											modelState.numPredict = size;
+											lastNumPredict = size;
+										}}
+										class="rounded-md border border-transparent bg-muted px-2.5 py-1 font-mono text-xs transition-colors hover:border-primary/50 hover:bg-primary hover:text-primary-foreground disabled:pointer-events-none disabled:opacity-30"
+									>
+										{size >= 1024 ? `${size / 1024}k` : size}
+									</button>
+								{/each}
+							</div>
+						</div>
+					</Card.Content>
+				</Card.Root>
+			</div>
+
+			{#if modelState.currentModel && !isLoading && !error}
+				<div in:slide={{ duration: 300, delay: 200 }}>
+					<Card.Root class="overflow-hidden border-primary/20 bg-primary/5 shadow-sm">
+						<div class="flex items-center gap-2 border-b border-primary/10 px-6 py-4">
+							<Info class="h-5 w-5 text-primary" />
+							<h3 class="text-lg font-semibold text-primary">
+								Model Info: {modelState.currentModel.name}
+							</h3>
+							{#if modelState.currentModel.remote_model}
+								<div
+									class="ml-auto flex items-center gap-1.5 rounded-full bg-blue-500/10 px-2.5 py-1 text-xs font-medium text-blue-500"
+								>
+									<Cloud class="h-3.5 w-3.5" />
+									Cloud
+								</div>
+							{/if}
+						</div>
+						<div class="p-6">
+							<dl class="grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
+								<div class="flex flex-col gap-1">
+									<dt class="text-sm font-medium text-muted-foreground">Name</dt>
+									<dd
+										class="truncate text-sm font-semibold text-foreground"
+										title={modelState.currentModel.name}
+									>
+										{modelState.currentModel.name}
+									</dd>
+								</div>
+								<div class="flex flex-col gap-1">
+									<dt class="text-sm font-medium text-muted-foreground">Environment</dt>
+									<dd class="text-sm font-semibold text-foreground">
+										{modelState.currentModel.remote_model ? 'Cloud (Remote)' : 'Local Hardware'}
+									</dd>
+								</div>
+								<div class="flex flex-col gap-1">
+									<dt class="text-sm font-medium text-muted-foreground">Parameters</dt>
+									<dd class="text-sm font-semibold text-foreground">
+										{modelState.currentModel.details?.parameter_size || 'Unknown'}
+									</dd>
+								</div>
+								<div class="flex flex-col gap-1">
+									<dt class="text-sm font-medium text-muted-foreground">Quantization</dt>
+									<dd class="text-sm font-semibold text-foreground">
+										{modelState.currentModel.details?.quantization_level || 'Unknown'}
+									</dd>
+								</div>
+							</dl>
+							<div class="mt-6 flex flex-wrap items-center gap-3 border-t border-primary/10 pt-4">
+								<span class="text-sm font-medium text-muted-foreground"
+									>Tool calling for agents</span
+								>
+								{#if modelState.currentModel.capabilities?.includes('tools')}
+									<Badge variant="secondary">Supported</Badge>
+								{:else if modelState.currentModel.capabilities}
+									<Badge variant="outline">Not supported</Badge>
+								{:else}
+									<Badge variant="outline">Unknown</Badge>
+								{/if}
+							</div>
+						</div>
+					</Card.Root>
+				</div>
+			{/if}
+		</div>
+	</div>
 </div>
