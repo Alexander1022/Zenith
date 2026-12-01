@@ -17,6 +17,7 @@ export interface LanguageModel {
 export interface Message {
 	role: 'user' | 'assistant' | 'system';
 	content: string;
+	thinking?: string;
 	model?: string;
 	searchQuery?: string;
 	searchError?: string;

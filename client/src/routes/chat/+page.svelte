@@ -54,6 +54,7 @@
 	$effect(() => {
 		messages.length;
 		messages[messages.length - 1]?.content;
+		messages[messages.length - 1]?.thinking;
 		tick().then(scrollToBottom);
 	});
 
@@ -297,21 +298,28 @@
 		signal: AbortSignal
 	) {
 		let lastCheckpoint = 0;
+		const checkpoint = () => {
+			if (Date.now() - lastCheckpoint >= 500) {
+				lastCheckpoint = Date.now();
+				void saveMessages();
+			}
+		};
 		await ollamaApi.chat(
 			model,
 			requestMessages,
 			(token) => {
 				messages[assistantIndex].content += token;
-				if (Date.now() - lastCheckpoint >= 500) {
-					lastCheckpoint = Date.now();
-					void saveMessages();
-				}
+				checkpoint();
 			},
 			signal,
 			{
 				temperature: modelState.temperature,
 				num_ctx: modelState.numCtx,
 				num_predict: modelState.numPredict
+			},
+			(token) => {
+				messages[assistantIndex].thinking = (messages[assistantIndex].thinking ?? '') + token;
+				checkpoint();
 			}
 		);
 	}

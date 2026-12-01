@@ -176,3 +176,25 @@ test('truncated streams report failure while preserving delivered tokens', async
 	);
 	assert.equal(content, 'partial');
 });
+
+test('chat streams thinking separately from the answer', async () => {
+	globalThis.fetch = async () =>
+		streamed([
+			'{"message":{"content":"","thinking":"Let me "}}\n',
+			'{"message":{"content":"","thinking":"think."}}\n',
+			'{"message":{"content":"Answer"},"done":true}\n'
+		]);
+	let content = '';
+	let thinking = '';
+	const result = await ollamaApi.chat(
+		'test',
+		[],
+		(token) => (content += token),
+		undefined,
+		undefined,
+		(token) => (thinking += token)
+	);
+	assert.equal(content, 'Answer');
+	assert.equal(thinking, 'Let me think.');
+	assert.deepEqual(result, { role: 'assistant', content: 'Answer', thinking: 'Let me think.' });
+});

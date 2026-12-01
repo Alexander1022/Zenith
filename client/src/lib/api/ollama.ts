@@ -64,7 +64,8 @@ export const ollamaApi = {
 		messages: Message[],
 		onToken: (token: string) => void,
 		signal?: AbortSignal,
-		options?: Record<string, number>
+		options?: Record<string, number>,
+		onThinking?: (token: string) => void
 	): Promise<Message> {
 		const response = await fetch(`${OLLAMA_BASE_URL}/chat`, {
 			method: 'POST',
@@ -88,6 +89,7 @@ export const ollamaApi = {
 
 		let buffer = '';
 		let fullContent = '';
+		let fullThinking = '';
 
 		function processLine(line: string) {
 			const trimmed = line.trim();
@@ -95,6 +97,11 @@ export const ollamaApi = {
 
 			const chunk = JSON.parse(trimmed);
 			if (chunk.error) throw new Error(chunk.error);
+			const thinkingToken = chunk.message?.thinking ?? '';
+			if (thinkingToken) {
+				fullThinking += thinkingToken;
+				onThinking?.(thinkingToken);
+			}
 			const token = chunk.message?.content ?? '';
 			if (token) {
 				fullContent += token;
@@ -120,7 +127,8 @@ export const ollamaApi = {
 					if (isDone) {
 						return {
 							role: 'assistant',
-							content: fullContent
+							content: fullContent,
+							...(fullThinking && { thinking: fullThinking })
 						};
 					}
 				}
@@ -137,7 +145,8 @@ export const ollamaApi = {
 
 		return {
 			role: 'assistant',
-			content: fullContent
+			content: fullContent,
+			...(fullThinking && { thinking: fullThinking })
 		};
 	}
 };

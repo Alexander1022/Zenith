@@ -3,9 +3,12 @@
 	import TypingIndicator from './TypingIndicator.svelte';
 	import { marked } from 'marked';
 	import DOMPurify from 'isomorphic-dompurify';
-	import { Globe, ChevronDown } from '@lucide/svelte/icons';
+	import { Globe, ChevronDown, Brain } from '@lucide/svelte/icons';
 
 	let showSources = $state(false);
+	// null = follow the default (open while reasoning, folded once the answer starts).
+	let thinkingToggled = $state<boolean | null>(null);
+	let thinkingBox = $state<HTMLDivElement | null>(null);
 
 	type Props = {
 		message: Message;
@@ -17,7 +20,14 @@
 	let { message, modelName, isTyping = false, isStreaming = false }: Props = $props();
 
 	const isUser = $derived(message.role === 'user');
-	const showTyping = $derived(!isUser && !message.content && isStreaming);
+	const showTyping = $derived(!isUser && !message.content && !message.thinking && isStreaming);
+	const isThinking = $derived(isStreaming && !!message.thinking && !message.content);
+	const showThinking = $derived(thinkingToggled ?? isThinking);
+
+	$effect(() => {
+		message.thinking;
+		if (isThinking && thinkingBox) thinkingBox.scrollTop = thinkingBox.scrollHeight;
+	});
 
 	// Split text into words and whitespaces during streaming
 	const streamingTokens = $derived.by(() => {
@@ -47,6 +57,32 @@
 
 		{#if message.searchError}
 			<p role="status" class="mb-2 text-xs text-muted-foreground">{message.searchError}</p>
+		{/if}
+		{#if !isUser && message.thinking}
+			<div class="mb-3 rounded-xl border border-muted/50 bg-background/55 p-3 shadow-xs">
+				<button
+					type="button"
+					onclick={() => (thinkingToggled = !showThinking)}
+					aria-expanded={showThinking}
+					class="flex w-full cursor-pointer items-center gap-2 text-left text-xs font-semibold text-muted-foreground hover:text-foreground"
+				>
+					<Brain class="h-3.5 w-3.5 {isThinking ? 'animate-pulse text-primary' : ''}" />
+					<span>{isThinking ? 'Thinking…' : 'Thought process'}</span>
+					<ChevronDown
+						class="ml-auto h-3.5 w-3.5 transition-transform duration-200 {showThinking
+							? 'rotate-180'
+							: ''}"
+					/>
+				</button>
+				{#if showThinking}
+					<div
+						bind:this={thinkingBox}
+						class="mt-3 max-h-64 overflow-y-auto border-t pt-3 text-xs leading-relaxed break-words whitespace-pre-wrap text-muted-foreground"
+					>
+						{message.thinking.trim()}
+					</div>
+				{/if}
+			</div>
 		{/if}
 		{#if showTyping}
 			{#if message.searchStatus === 'searching'}
